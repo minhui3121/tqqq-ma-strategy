@@ -19,11 +19,13 @@ jobs:
           python-version: "3.11"
 
       - name: Install dependencies
+        working-directory: tqqq-dual-ma-strategy
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
       - name: Send daily email report
+        working-directory: tqqq-dual-ma-strategy
         env:
           SMTP_HOST: ${{ secrets.SMTP_HOST }}
           SMTP_PORT: ${{ secrets.SMTP_PORT }}
