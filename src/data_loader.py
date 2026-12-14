@@ -43,11 +43,15 @@ def download_single_ticker(
 	# Prefer local CSVs if available. This keeps downstream scripts offline and
 	# consistent with previously prepared data.
 	if ticker.upper() == "TQQQ":
-		local_path = DATA_DIR / "tqqq_backfilled_10%.csv"
+		local_paths = (
+			DATA_DIR / "tqqq_backfilled_10.0%.csv",
+			DATA_DIR / "tqqq_backfilled_10%.csv",
+		)
 	else:
-		local_path = DATA_DIR / f"{ticker.lower()}_data.csv"
+		local_paths = (DATA_DIR / f"{ticker.lower()}_data.csv",)
+	local_path = next((path for path in local_paths if path.exists()), None)
 
-	if local_path.exists():
+	if local_path is not None:
 		df = pd.read_csv(local_path)
 		df.columns = [str(column).strip().title() for column in df.columns]
 		if "Date" in df.columns:
@@ -95,20 +99,21 @@ def download_qqq_and_tqqq_data(
 	long_window: int = 190,
 	warmup_days: int = 250,
 ) -> pd.DataFrame:
-	"""Download QQQ and TQQQ data with pre-warmed QQQ moving averages.
+	"""Load QQQ signals and TQQQ execution prices with warmed moving averages.
 
 	QQQ prices are used for signal generation (with SMAs from full history).
-	TQQQ prices are used for portfolio execution.
+	TQQQ prices are used for portfolio execution. Local TQQQ files may contain
+	synthetic prices before the ETF's inception; usable dates are limited by
+	the overlap with available QQQ signal history.
 	
-	Strategy: SMAs are calculated on QQQ going back as far as possible, so that
-	on the day TQQQ starts trading (Feb 11, 2010), the SMAs are already "warm" 
-	and reflect months of QQQ history. Portfolio execution begins when TQQQ data 
-	becomes available.
+	SMAs are calculated on QQQ history before trimming to the requested
+	execution period so they are warmed up when possible.
 
 	Parameters
 	----------
 	start_date:
-		Requested start date for backtest. Data is downloaded from earlier.
+		Requested start date for backtest. Available history before this date is
+		loaded to warm up the SMAs.
 	end_date:
 		Last date to include.
 	short_window:
@@ -124,9 +129,8 @@ def download_qqq_and_tqqq_data(
 	-------
 	pandas.DataFrame
 		Merged daily data with QQQ_Close, TQQQ_Open, TQQQ_Close, sma80, sma190
-		columns. SMAs are calculated on full QQQ history. In real-only mode the
-		index starts from the earliest available TQQQ date; in synthetic mode it
-		starts from the user-requested start date.
+		columns. The index contains dates with both QQQ signal and TQQQ execution
+		data, starting no earlier than the requested start date.
 	"""
 	
 	if isinstance(start_date, str):
@@ -180,12 +184,13 @@ def download_qqq_and_tqqq_data(
 	if data.empty:
 		raise ValueError(f"No data available on or after {start_date_dt.date()}.")
 	
-	earliest_tqqq = data.index.min()
-	if earliest_tqqq > start_date_dt:
+	earliest_data_date = data.index.min()
+	if qqq.index.min() > start_date_dt or tqqq.index.min() > start_date_dt:
 		import warnings
 		warnings.warn(
-			f"Requested start date ({start_date_dt.date()}) is before TQQQ trading began ({earliest_tqqq.date()}). "
-			f"Backtest will start from {earliest_tqqq.date()} with pre-warmed SMAs.",
+			f"Requested start date ({start_date_dt.date()}) is before the earliest available "
+			f"QQQ/TQQQ overlap ({earliest_data_date.date()}). Backtest will start from "
+			f"{earliest_data_date.date()}.",
 			UserWarning
 		)
 

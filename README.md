@@ -32,8 +32,9 @@ This avoids look-ahead bias from same-day close-based signals and same-day execu
 - QQQ and TQQQ both use `Close` prices for signal/marking series.
 - TQQQ `Open` is used only for next-day execution fills.
 - The loader fetches additional QQQ history automatically to warm up SMA windows.
-- If requested start date is before TQQQ inception (2010-02-11), backtest starts at TQQQ's first available date in the default real-only mode.
-- The repo uses pre-saved historical CSVs in `data/` for backtests and analysis.
+- The current local QQQ history begins on 1999-03-10; despite the synthetic TQQQ backfill starting earlier, signals and trades require dates present in both datasets.
+- The loader uses `data/qqq_data.csv` for QQQ and `data/tqqq_backfilled_10.0%.csv` for TQQQ when those files are present. It also recognizes the older `tqqq_backfilled_10%.csv` filename. Other TQQQ backfill variants are not selected by the default backtest.
+- If a local file is missing, the loader falls back to Yahoo Finance. `prepare_historical_data.py` writes a separate `tqqq_data.csv`; the default backtest does not use that file.
 
 ## Assumptions
 
