@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.metrics import Trade
+from src.metrics import Trade, TradeStatistics
 
 
 def format_annual_portfolio_returns(annual_returns: pd.DataFrame) -> str:
@@ -22,6 +22,53 @@ def format_annual_portfolio_returns(annual_returns: pd.DataFrame) -> str:
         for row in annual_returns.itertuples(index=False)
     ]
     return "\n".join([header, *rows])
+
+
+def format_position_and_trade_statistics(
+    held_sessions: int,
+    total_sessions: int,
+    open_position_at_end: bool,
+    trade_statistics: TradeStatistics,
+) -> str:
+    """Format time-in-market and completed-trade statistics."""
+
+    exposure_percentage = held_sessions / total_sessions * 100
+    win_rate = trade_statistics["win_rate"]
+    average_holding_days = trade_statistics["average_holding_days"]
+    average_winning_return = trade_statistics["average_winning_return"]
+    average_losing_return = trade_statistics["average_losing_return"]
+
+    win_rate_text = f"{win_rate:.1%}" if win_rate is not None else "N/A"
+    holding_period_text = (
+        f"{average_holding_days:.1f} calendar days"
+        if average_holding_days is not None
+        else "N/A"
+    )
+    average_winning_return_text = (
+        f"{average_winning_return:+.1%}" if average_winning_return is not None else "N/A"
+    )
+    average_losing_return_text = (
+        f"{average_losing_return:+.1%}" if average_losing_return is not None else "N/A"
+    )
+
+    return "\n".join(
+        [
+            (
+                f"Position held: {held_sessions:,} / {total_sessions:,} trading days "
+                f"({exposure_percentage:.1f}%)"
+            ),
+            f"Open position at period end: {'Yes' if open_position_at_end else 'No'}",
+            f"Completed trades: {trade_statistics['completed_trades']}",
+            f"Wins: {trade_statistics['winning_trades']} ({win_rate_text} win rate)",
+            f"Losses: {trade_statistics['losing_trades']}",
+            f"Breakeven trades: {trade_statistics['breakeven_trades']}",
+            f"Average holding period: {holding_period_text}",
+            (
+                "Average win/loss price return: "
+                f"{average_winning_return_text} / {average_losing_return_text}"
+            ),
+        ]
+    )
 
 
 def export_trades_to_csv(
@@ -169,6 +216,7 @@ def export_backtest_summary(
     max_drawdown_date: pd.Timestamp,
     peak_value: float,
     trough_value: float,
+    position_and_trade_summary: str,
     start_date: pd.Timestamp,
     end_date: pd.Timestamp,
     output_file: str | Path = "backtest_summary.txt",
@@ -190,6 +238,10 @@ Total Return: {metrics["total_return"]:.2%}
 Annualized Return: {metrics["annualized_return"]:.2%}
 Max Drawdown: {metrics["max_drawdown"]:.2%}
 Sharpe Ratio: {metrics["sharpe_ratio"]:.2f}
+
+POSITION AND TRADE STATISTICS
+{"-" * 70}
+{position_and_trade_summary}
 
 ANNUAL PORTFOLIO RETURNS
 {"-" * 70}

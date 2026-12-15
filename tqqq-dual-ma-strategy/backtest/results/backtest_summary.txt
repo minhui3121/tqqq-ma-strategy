@@ -14,6 +14,17 @@ Annualized Return: 35.78%
 Max Drawdown: -48.14%
 Sharpe Ratio: 1.04
 
+POSITION AND TRADE STATISTICS
+----------------------------------------------------------------------
+Position held: 3,247 / 3,996 trading days (81.3%)
+Open position at period end: Yes
+Completed trades: 29
+Wins: 10 (34.5% win rate)
+Losses: 18
+Breakeven trades: 1
+Average holding period: 154.0 calendar days
+Average win/loss price return: +106.4% / -5.1%
+
 ANNUAL PORTFOLIO RETURNS
 ----------------------------------------------------------------------
 Year | Start Date |      Start Value |  End Date  |        End Value |    Return

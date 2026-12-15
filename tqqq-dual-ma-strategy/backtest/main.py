@@ -13,6 +13,8 @@ from src.data_loader import generate_annual_deposits, load_qqq_and_tqqq_data
 from src.metrics import (
     calculate_annual_portfolio_returns,
     calculate_performance_metrics,
+    calculate_position_exposure,
+    calculate_trade_statistics,
     extract_trades,
     find_max_drawdown_point,
 )
@@ -22,6 +24,7 @@ from src.reporting import (
     export_signals_to_csv,
     export_trades_to_csv,
     format_annual_portfolio_returns,
+    format_position_and_trade_statistics,
 )
 from src.strategy import generate_signals
 
@@ -139,6 +142,15 @@ def run_pipeline(args: argparse.Namespace) -> None:
         total_invested=total_invested,
     )
     annual_returns = calculate_annual_portfolio_returns(backtest_result.data)
+    trades = extract_trades(backtest_result.data)
+    trade_statistics = calculate_trade_statistics(trades)
+    held_sessions, total_sessions = calculate_position_exposure(backtest_result.data)
+    position_and_trade_summary = format_position_and_trade_statistics(
+        held_sessions=held_sessions,
+        total_sessions=total_sessions,
+        open_position_at_end=bool(backtest_result.data["position"].iloc[-1]),
+        trade_statistics=trade_statistics,
+    )
 
     print("BACKTEST RESULTS")
     print(f"Data period: {actual_start:%Y-%m-%d} to {actual_end:%Y-%m-%d}")
@@ -150,6 +162,10 @@ def run_pipeline(args: argparse.Namespace) -> None:
     print(f"Total Return: {metrics['total_return']:.2%}")
     print(f"Annualized Return: {metrics['annualized_return']:.2%}")
     print(f"Max Drawdown: {metrics['max_drawdown']:.2%}")
+
+    print("\nPosition and Trade Statistics")
+    print("-" * 70)
+    print(position_and_trade_summary)
 
     print("\nAnnual Portfolio Returns")
     print(format_annual_portfolio_returns(annual_returns))
@@ -171,7 +187,6 @@ def run_pipeline(args: argparse.Namespace) -> None:
         output_file=BACKTEST_OUTPUT_DIR / "backtest_results.png",
     )
 
-    trades = extract_trades(backtest_result.data)
     export_trades_to_csv(
         trades,
         output_file=BACKTEST_OUTPUT_DIR / "trades.csv",
@@ -195,6 +210,7 @@ def run_pipeline(args: argparse.Namespace) -> None:
         max_drawdown_date=max_dd_date,
         peak_value=peak_value,
         trough_value=trough_value,
+        position_and_trade_summary=position_and_trade_summary,
         start_date=actual_start,
         end_date=actual_end,
         output_file=BACKTEST_OUTPUT_DIR / "backtest_summary.txt",

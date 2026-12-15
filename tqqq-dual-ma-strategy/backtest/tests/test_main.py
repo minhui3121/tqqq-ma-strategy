@@ -80,6 +80,7 @@ def test_pipeline_prints_actual_period_and_annual_returns(
     assert "exported to" not in output
     summary = (tmp_path / "backtest_summary.txt").read_text(encoding="utf-8")
     assert "PERFORMANCE METRICS" in summary
+    assert "POSITION AND TRADE STATISTICS" in summary
     assert "ANNUAL PORTFOLIO RETURNS" in summary
     daily_portfolio = pd.read_csv(tmp_path / "portfolio_daily.csv")
     assert daily_portfolio["date"].iloc[0] == dates[0].strftime("%Y-%m-%d")

@@ -20,6 +20,19 @@ class Trade(TypedDict):
     shares: float
 
 
+class TradeStatistics(TypedDict):
+    """Summary statistics for completed trades."""
+
+    completed_trades: int
+    winning_trades: int
+    losing_trades: int
+    breakeven_trades: int
+    win_rate: float | None
+    average_holding_days: float | None
+    average_winning_return: float | None
+    average_losing_return: float | None
+
+
 def calculate_performance_metrics(
     backtest_data: pd.DataFrame,
     initial_capital: float,
@@ -167,6 +180,44 @@ def extract_trades(
         previous_position = position
 
     return trades
+
+
+def calculate_trade_statistics(trades: list[Trade]) -> TradeStatistics:
+    """Summarize outcomes and calendar holding periods for completed trades."""
+
+    winning_returns = [trade["trade_return"] for trade in trades if trade["trade_return"] > 0]
+    losing_returns = [trade["trade_return"] for trade in trades if trade["trade_return"] < 0]
+    breakeven_trades = sum(trade["trade_return"] == 0 for trade in trades)
+    completed_trades = len(trades)
+    holding_periods = [
+        (trade["exit_date"] - trade["entry_date"]).days for trade in trades
+    ]
+
+    return {
+        "completed_trades": completed_trades,
+        "winning_trades": len(winning_returns),
+        "losing_trades": len(losing_returns),
+        "breakeven_trades": breakeven_trades,
+        "win_rate": len(winning_returns) / completed_trades if completed_trades else None,
+        "average_holding_days": float(np.mean(holding_periods)) if holding_periods else None,
+        "average_winning_return": float(np.mean(winning_returns)) if winning_returns else None,
+        "average_losing_return": float(np.mean(losing_returns)) if losing_returns else None,
+    }
+
+
+def calculate_position_exposure(
+    backtest_data: pd.DataFrame,
+    position_column: str = "position",
+) -> tuple[int, int]:
+    """Return held and total trading-session counts."""
+
+    if position_column not in backtest_data.columns:
+        raise ValueError(f"Expected position column '{position_column}' was not found.")
+    if backtest_data.empty:
+        raise ValueError("Backtest data is empty.")
+
+    held_sessions = int((backtest_data[position_column] == 1).sum())
+    return held_sessions, len(backtest_data)
 
 
 def find_max_drawdown_point(
