@@ -6,22 +6,24 @@ import argparse
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import pandas as pd
 
 from src.backtest import run_backtest
 from src.data_loader import generate_annual_deposits, load_qqq_and_tqqq_data
 from src.metrics import (
     calculate_annual_portfolio_returns,
     calculate_performance_metrics,
+    extract_trades,
+    find_max_drawdown_point,
+)
+from src.reporting import (
     export_backtest_summary,
     export_daily_portfolio_to_csv,
     export_signals_to_csv,
     export_trades_to_csv,
-    extract_trades,
     format_annual_portfolio_returns,
-    find_max_drawdown_point,
 )
 from src.strategy import generate_signals
-
 
 BACKTEST_OUTPUT_DIR = Path(__file__).resolve().parent / "results"
 
@@ -53,7 +55,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def plot_results(
-    backtest_data,
+    backtest_data: pd.DataFrame,
     short_ma: int,
     long_ma: int,
     output_file: Path,
@@ -64,14 +66,29 @@ def plot_results(
     fig, axes = plt.subplots(2, 1, figsize=(14, 10), sharex=True)
 
     axes[0].plot(backtest_data.index, backtest_data[price_column], label="QQQ Close", linewidth=1.4)
-    axes[0].plot(backtest_data.index, backtest_data["sma80"], label=f"QQQ SMA {short_ma}", linewidth=1.2)
-    axes[0].plot(backtest_data.index, backtest_data["sma190"], label=f"QQQ SMA {long_ma}", linewidth=1.2)
+    axes[0].plot(
+        backtest_data.index,
+        backtest_data["sma80"],
+        label=f"QQQ SMA {short_ma}",
+        linewidth=1.2,
+    )
+    axes[0].plot(
+        backtest_data.index,
+        backtest_data["sma190"],
+        label=f"QQQ SMA {long_ma}",
+        linewidth=1.2,
+    )
     axes[0].set_title("QQQ Price with Moving Averages (Signal Generation)")
     axes[0].set_ylabel("QQQ Price")
     axes[0].legend()
     axes[0].grid(True, alpha=0.3)
 
-    axes[1].plot(backtest_data.index, backtest_data["portfolio_value"], label="TQQQ Portfolio Value", color="black")
+    axes[1].plot(
+        backtest_data.index,
+        backtest_data["portfolio_value"],
+        label="TQQQ Portfolio Value",
+        color="black",
+    )
     axes[1].set_title("TQQQ Portfolio Value Over Time")
     axes[1].set_ylabel("Portfolio Value ($)")
     axes[1].set_xlabel("Date")
@@ -92,7 +109,7 @@ def run_pipeline(args: argparse.Namespace) -> None:
         short_window=args.short_ma,
         long_window=args.long_ma,
     )
-    
+
     deposits = None
     continuous_investment = args.continuous_investment_amount > 0
     if continuous_investment:
@@ -100,7 +117,7 @@ def run_pipeline(args: argparse.Namespace) -> None:
             merged_data,
             deposit_amount=args.continuous_investment_amount,
         )
-    
+
     signal_data = generate_signals(
         merged_data,
         short_window=args.short_ma,
@@ -157,32 +174,33 @@ def run_pipeline(args: argparse.Namespace) -> None:
     trades = extract_trades(backtest_result.data)
     export_trades_to_csv(
         trades,
-        args.initial_capital,
-        output_file=str(BACKTEST_OUTPUT_DIR / "trades.csv"),
+        output_file=BACKTEST_OUTPUT_DIR / "trades.csv",
     )
     export_daily_portfolio_to_csv(
         backtest_result.data,
         args.initial_capital,
-        output_file=str(BACKTEST_OUTPUT_DIR / "portfolio_daily.csv"),
-        total_invested=backtest_result.data["cumulative_invested"].iloc[-1] if continuous_investment else None,
+        output_file=BACKTEST_OUTPUT_DIR / "portfolio_daily.csv",
+        total_invested=(
+            backtest_result.data["cumulative_invested"].iloc[-1] if continuous_investment else None
+        ),
     )
     export_signals_to_csv(
         backtest_result.data,
-        output_file=str(BACKTEST_OUTPUT_DIR / "signals.csv"),
+        output_file=BACKTEST_OUTPUT_DIR / "signals.csv",
     )
     export_backtest_summary(
-        annual_returns,
-        metrics,
-        args.initial_capital,
-        total_invested,
-        ending_value,
-        max_drawdown,
-        max_dd_date,
-        peak_value,
-        trough_value,
-        actual_start,
-        actual_end,
-        output_file=str(BACKTEST_OUTPUT_DIR / "backtest_summary.txt"),
+        annual_returns=annual_returns,
+        metrics=metrics,
+        initial_capital=args.initial_capital,
+        total_invested=total_invested,
+        ending_value=ending_value,
+        max_drawdown=max_drawdown,
+        max_drawdown_date=max_dd_date,
+        peak_value=peak_value,
+        trough_value=trough_value,
+        start_date=actual_start,
+        end_date=actual_end,
+        output_file=BACKTEST_OUTPUT_DIR / "backtest_summary.txt",
     )
 
 
@@ -195,4 +213,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

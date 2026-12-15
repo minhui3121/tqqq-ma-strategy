@@ -2,228 +2,225 @@
 
 from __future__ import annotations
 
+import warnings
 from datetime import datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
 
-
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 
 
 def _normalize_and_slice_prices(
-	data: pd.DataFrame,
-	start_date: str | datetime,
-	end_date: str | datetime | None,
+    data: pd.DataFrame,
+    start_date: str | datetime,
+    end_date: str | datetime | None,
 ) -> pd.DataFrame:
-	"""Sort ascending and slice to the requested inclusive date range."""
+    """Sort ascending and slice to the requested inclusive date range."""
 
-	cleaned = data.sort_index(ascending=True).copy()
-	cleaned = cleaned.loc[~cleaned.index.duplicated(keep="first")]
+    cleaned = data.sort_index(ascending=True).copy()
+    cleaned = cleaned.loc[~cleaned.index.duplicated(keep="first")]
 
-	start_ts = pd.to_datetime(start_date)
-	if end_date is not None:
-		end_ts = pd.to_datetime(end_date)
-		cleaned = cleaned.loc[(cleaned.index >= start_ts) & (cleaned.index <= end_ts)]
-	else:
-		cleaned = cleaned.loc[cleaned.index >= start_ts]
+    start_ts = pd.to_datetime(start_date)
+    if end_date is not None:
+        end_ts = pd.to_datetime(end_date)
+        cleaned = cleaned.loc[(cleaned.index >= start_ts) & (cleaned.index <= end_ts)]
+    else:
+        cleaned = cleaned.loc[cleaned.index >= start_ts]
 
-	return cleaned
+    return cleaned
 
 
 def load_local_ticker_data(
-	ticker: str,
-	start_date: str | datetime,
-	end_date: str | datetime | None,
-	price_column: str = "Close",
+    ticker: str,
+    start_date: str | datetime,
+    end_date: str | datetime | None,
+    price_column: str = "Close",
 ) -> pd.DataFrame:
-	"""Load daily historical data for a ticker from its local CSV."""
+    """Load daily historical data for a ticker from its local CSV."""
 
-	if ticker.upper() == "TQQQ":
-		local_paths = (
-			DATA_DIR / "tqqq_backfilled_10.0%.csv",
-			DATA_DIR / "tqqq_backfilled_10%.csv",
-		)
-	else:
-		local_paths = (DATA_DIR / f"{ticker.lower()}_data.csv",)
-	local_path = next((path for path in local_paths if path.exists()), None)
+    if ticker.upper() == "TQQQ":
+        local_paths = (
+            DATA_DIR / "tqqq_backfilled_10.0%.csv",
+            DATA_DIR / "tqqq_backfilled_10%.csv",
+        )
+    else:
+        local_paths = (DATA_DIR / f"{ticker.lower()}_data.csv",)
+    local_path = next((path for path in local_paths if path.exists()), None)
 
-	if local_path is None:
-		expected = ", ".join(str(path) for path in local_paths)
-		raise FileNotFoundError(f"No local CSV found for {ticker}. Expected one of: {expected}")
+    if local_path is None:
+        expected = ", ".join(str(path) for path in local_paths)
+        raise FileNotFoundError(f"No local CSV found for {ticker}. Expected one of: {expected}")
 
-	data = pd.read_csv(local_path)
-	data.columns = [str(column).strip().title() for column in data.columns]
-	if "Date" in data.columns:
-		data["Date"] = pd.to_datetime(data["Date"])
-		data = data.set_index("Date")
+    data = pd.read_csv(local_path)
+    data.columns = [str(column).strip().title() for column in data.columns]
+    if "Date" in data.columns:
+        data["Date"] = pd.to_datetime(data["Date"])
+        data = data.set_index("Date")
 
-	if price_column not in data.columns:
-		raise ValueError(f"Missing required column '{price_column}' from {local_path}.")
+    if price_column not in data.columns:
+        raise ValueError(f"Missing required column '{price_column}' from {local_path}.")
 
-	cleaned = _normalize_and_slice_prices(data, start_date, end_date)
-	cleaned = cleaned.dropna(subset=[price_column])
-	return cleaned
+    cleaned = _normalize_and_slice_prices(data, start_date, end_date)
+    cleaned = cleaned.dropna(subset=[price_column])
+    return cleaned
 
 
 def load_qqq_and_tqqq_data(
-	start_date: str | datetime,
-	end_date: str | datetime | None,
-	short_window: int = 80,
-	long_window: int = 190,
-	warmup_days: int = 250,
+    start_date: str | datetime,
+    end_date: str | datetime | None,
+    short_window: int = 80,
+    long_window: int = 190,
+    warmup_days: int = 250,
 ) -> pd.DataFrame:
-	"""Load QQQ signals and TQQQ execution prices with warmed moving averages.
+    """Load QQQ signals and TQQQ execution prices with warmed moving averages.
 
-	QQQ prices are used for signal generation (with SMAs from full history).
-	TQQQ prices are used for portfolio execution. Local TQQQ files may contain
-	synthetic prices before the ETF's inception; usable dates are limited by
-	the overlap with available QQQ signal history.
-	
-	SMAs are calculated on QQQ history before trimming to the requested
-	execution period so they are warmed up when possible.
+    QQQ prices are used for signal generation (with SMAs from full history).
+    TQQQ prices are used for portfolio execution. Local TQQQ files may contain
+    synthetic prices before the ETF's inception; usable dates are limited by
+    the overlap with available QQQ signal history.
 
-	Parameters
-	----------
-	start_date:
-		Requested start date for backtest. Available history before this date is
-		loaded to warm up the SMAs.
-	end_date:
-		Last date to include.
-	short_window:
-		Short SMA window used to compute ``sma80``.
-	long_window:
-		Long SMA window used to compute ``sma190``.
-	warmup_days:
-		Initial calendar-day lookback before start_date. If insufficient to warm
-		``long_window`` before the first TQQQ date, the function automatically
-		extends QQQ history further back.
+    SMAs are calculated on QQQ history before trimming to the requested
+    execution period so they are warmed up when possible.
 
-	Returns
-	-------
-	pandas.DataFrame
-		Merged daily data with QQQ_Close, TQQQ_Open, TQQQ_Close, sma80, sma190
-		columns. The index contains dates with both QQQ signal and TQQQ execution
-		data, starting no earlier than the requested start date.
-	"""
-	
-	if isinstance(start_date, str):
-		start_date_dt = pd.to_datetime(start_date)
-	else:
-		start_date_dt = start_date
+    Parameters
+    ----------
+    start_date:
+            Requested start date for backtest. Available history before this date is
+            loaded to warm up the SMAs.
+    end_date:
+            Last date to include.
+    short_window:
+            Short SMA window used to compute ``sma80``.
+    long_window:
+            Long SMA window used to compute ``sma190``.
+    warmup_days:
+            Initial calendar-day lookback before start_date. If insufficient to warm
+            ``long_window`` before the first TQQQ date, the function automatically
+            extends QQQ history further back.
 
-	if short_window <= 0 or long_window <= 0:
-		raise ValueError("SMA windows must be positive integers.")
-	if short_window >= long_window:
-		raise ValueError("short_window must be smaller than long_window.")
-	if warmup_days <= 0:
-		raise ValueError("warmup_days must be a positive integer.")
-	
-	extended_start = start_date_dt - timedelta(days=warmup_days)
+    Returns
+    -------
+    pandas.DataFrame
+            Merged daily data with QQQ_Close, TQQQ_Open, TQQQ_Close, sma80, sma190
+            columns. The index contains dates with both QQQ signal and TQQQ execution
+            data, starting no earlier than the requested start date.
+    """
 
-	# Load TQQQ first to identify the earliest executable trade date.
-	tqqq = load_local_ticker_data("TQQQ", extended_start, end_date, price_column="Close")
-	if tqqq.empty:
-		raise ValueError("No TQQQ data available.")
+    if isinstance(start_date, str):
+        start_date_dt = pd.to_datetime(start_date)
+    else:
+        start_date_dt = start_date
 
-	first_tqqq_date = tqqq.index.min()
+    if short_window <= 0 or long_window <= 0:
+        raise ValueError("SMA windows must be positive integers.")
+    if short_window >= long_window:
+        raise ValueError("short_window must be smaller than long_window.")
+    if warmup_days <= 0:
+        raise ValueError("warmup_days must be a positive integer.")
 
-	# Load enough local QQQ history before TQQQ starts to warm up the long SMA.
-	qqq = load_local_ticker_data("QQQ", extended_start, end_date, price_column="Close")
-	qqq_obs_before_tqqq = int((qqq.index < first_tqqq_date).sum())
-	if qqq_obs_before_tqqq < long_window:
-		missing_obs = long_window - qqq_obs_before_tqqq
-		extra_days = int(missing_obs * 2.0) + 30
-		qqq_start = extended_start - timedelta(days=extra_days)
-		qqq = load_local_ticker_data("QQQ", qqq_start, end_date, price_column="Close")
+    extended_start = start_date_dt - timedelta(days=warmup_days)
 
-	# Create DataFrame with full QQQ history
-	data = pd.DataFrame({"QQQ_Close": qqq["Close"]})
-	
-	# Add TQQQ where it exists (from Feb 11, 2010 onwards)
-	if "Open" not in tqqq.columns:
-		raise ValueError("Missing required columns from TQQQ: ['Open']")
-	data["TQQQ_Open"] = tqqq["Open"]
-	data["TQQQ_Close"] = tqqq["Close"]
-	
-	# Calculate SMAs on full QQQ history prior to trimming to executable dates.
-	data["sma80"] = data["QQQ_Close"].rolling(window=short_window, min_periods=short_window).mean()
-	data["sma190"] = data["QQQ_Close"].rolling(window=long_window, min_periods=long_window).mean()
-	
-	# Keep dates where TQQQ execution prices exist.
-	data = data.dropna(subset=["TQQQ_Open", "TQQQ_Close"])
-	data = data.loc[data.index >= start_date_dt]
-	
-	if data.empty:
-		raise ValueError(f"No data available on or after {start_date_dt.date()}.")
-	
-	earliest_data_date = data.index.min()
-	if qqq.index.min() > start_date_dt or tqqq.index.min() > start_date_dt:
-		import warnings
-		warnings.warn(
-			f"Requested start date ({start_date_dt.date()}) is before the earliest available "
-			f"QQQ/TQQQ overlap ({earliest_data_date.date()}). Backtest will start from "
-			f"{earliest_data_date.date()}.",
-			UserWarning
-		)
+    # Load TQQQ first to identify the earliest executable trade date.
+    tqqq = load_local_ticker_data("TQQQ", extended_start, end_date, price_column="Close")
+    if tqqq.empty:
+        raise ValueError("No TQQQ data available.")
 
-	return data
+    first_tqqq_date = tqqq.index.min()
+
+    # Load enough local QQQ history before TQQQ starts to warm up the long SMA.
+    qqq = load_local_ticker_data("QQQ", extended_start, end_date, price_column="Close")
+    qqq_observations_before_first_tqqq_date = int((qqq.index < first_tqqq_date).sum())
+    if qqq_observations_before_first_tqqq_date < long_window:
+        missing_qqq_observations = long_window - qqq_observations_before_first_tqqq_date
+        extra_calendar_days = int(missing_qqq_observations * 2.0) + 30
+        qqq_start_date = extended_start - timedelta(days=extra_calendar_days)
+        qqq = load_local_ticker_data("QQQ", qqq_start_date, end_date, price_column="Close")
+
+    # Create DataFrame with full QQQ history
+    data = pd.DataFrame({"QQQ_Close": qqq["Close"]})
+
+    # Add TQQQ where it exists (from Feb 11, 2010 onwards)
+    if "Open" not in tqqq.columns:
+        raise ValueError("Missing required columns from TQQQ: ['Open']")
+    data["TQQQ_Open"] = tqqq["Open"]
+    data["TQQQ_Close"] = tqqq["Close"]
+
+    # Calculate SMAs on full QQQ history prior to trimming to executable dates.
+    data["sma80"] = data["QQQ_Close"].rolling(window=short_window, min_periods=short_window).mean()
+    data["sma190"] = data["QQQ_Close"].rolling(window=long_window, min_periods=long_window).mean()
+
+    # Keep dates where TQQQ execution prices exist.
+    data = data.dropna(subset=["TQQQ_Open", "TQQQ_Close"])
+    data = data.loc[data.index >= start_date_dt]
+
+    if data.empty:
+        raise ValueError(f"No data available on or after {start_date_dt.date()}.")
+
+    earliest_data_date = data.index.min()
+    if qqq.index.min() > start_date_dt or tqqq.index.min() > start_date_dt:
+        warnings.warn(
+            f"Requested start date ({start_date_dt.date()}) is before the earliest available "
+            f"QQQ/TQQQ overlap ({earliest_data_date.date()}). Backtest will start from "
+            f"{earliest_data_date.date()}.",
+            UserWarning,
+        )
+
+    return data
 
 
 def prepare_price_series(data: pd.DataFrame, price_column: str = "Close") -> pd.DataFrame:
-	"""Validate and clean a price series for downstream analysis."""
+    """Validate and clean a price series for downstream analysis."""
 
-	if price_column not in data.columns:
-		raise ValueError(f"Expected price column '{price_column}' was not found.")
+    if price_column not in data.columns:
+        raise ValueError(f"Expected price column '{price_column}' was not found.")
 
-	prepared = data.copy().sort_index()
-	prepared = prepared.loc[~prepared.index.duplicated(keep="first")]
-	prepared = prepared.dropna(subset=[price_column])
-	return prepared
+    prepared = data.copy().sort_index()
+    prepared = prepared.loc[~prepared.index.duplicated(keep="first")]
+    prepared = prepared.dropna(subset=[price_column])
+    return prepared
 
 
 def generate_annual_deposits(
-	data: pd.DataFrame,
-	deposit_amount: float = 10_000.0,
-	skip_first_year: bool = True,
+    data: pd.DataFrame,
+    deposit_amount: float = 10_000.0,
+    skip_first_year: bool = True,
 ) -> dict[pd.Timestamp, float]:
-	"""Generate annual deposit dates (Jan 1) for continuous investment backtests.
+    """Generate annual deposit dates (Jan 1) for continuous investment backtests.
 
-	Parameters
-	----------
-	data:
-		Backtest data frame to extract date range from.
-	deposit_amount:
-		Amount to deposit on each date.
-	skip_first_year:
-		If True, skip Jan 1 of the first year (since initial capital covers it).
+    Parameters
+    ----------
+    data:
+            Backtest data frame to extract date range from.
+    deposit_amount:
+            Amount to deposit on each date.
+    skip_first_year:
+            If True, skip the first year's deposit (since initial capital covers it).
 
-	Returns
-	-------
-	dict
-		Mapping of deposit dates to amounts.
-	"""
+    Returns
+    -------
+    dict
+            Mapping of deposit dates to amounts.
+    """
 
-	if data.empty:
-		return {}
+    if data.empty:
+        return {}
 
-	start_year = data.index.min().year
-	end_year = data.index.max().year
-	deposits = {}
+    start_year = data.index.min().year
+    end_year = data.index.max().year
+    deposits = {}
 
-	for year in range(start_year, end_year + 1):
-		if skip_first_year and year == start_year:
-			continue
+    for year in range(start_year, end_year + 1):
+        if skip_first_year and year == start_year:
+            continue
 
-		jan1 = pd.Timestamp(f"{year}-01-01")
-		if jan1 in data.index:
-			deposits[jan1] = deposit_amount
-		else:
-			candidates = data.index[data.index.year == year]
-			if not candidates.empty:
-				first_date = candidates.min()
-				deposits[first_date] = deposit_amount
+        jan1 = pd.Timestamp(f"{year}-01-01")
+        if jan1 in data.index:
+            deposits[jan1] = deposit_amount
+        else:
+            candidates = data.index[data.index.year == year]
+            if not candidates.empty:
+                first_date = candidates.min()
+                deposits[first_date] = deposit_amount
 
-	return deposits
-
-
+    return deposits

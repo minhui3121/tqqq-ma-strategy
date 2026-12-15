@@ -6,8 +6,8 @@ import pytest
 from src.metrics import (
     calculate_annual_portfolio_returns,
     calculate_performance_metrics,
-    format_annual_portfolio_returns,
 )
+from src.reporting import format_annual_portfolio_returns
 
 
 def test_annual_returns_compare_first_and_last_portfolio_values() -> None:
@@ -52,5 +52,9 @@ def test_total_return_uses_total_invested_capital() -> None:
     assert metrics["effective_return"] == pytest.approx(0.1)
     assert metrics["annualized_return"] == pytest.approx(0.1)
 
-    derived_metrics = calculate_performance_metrics(data.assign(cumulative_invested=200.0), initial_capital=100.0)
+    data_with_cumulative_invested = data.assign(cumulative_invested=200.0)
+    derived_metrics = calculate_performance_metrics(
+        data_with_cumulative_invested,
+        initial_capital=100.0,
+    )
     assert derived_metrics["total_return"] == pytest.approx(0.1)
