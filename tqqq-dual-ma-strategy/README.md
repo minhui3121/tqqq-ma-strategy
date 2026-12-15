@@ -90,8 +90,19 @@ Run these commands from the project root:
 
 ```bash
 python parameter-sweep/sma_parameter_sweep.py
-python parameter-sweep/plot_sma_sweep_heatmap.py
+python parameter-sweep/sma_parameter_sweep.py --initial-capital 50000 --continuous-investment-amount 0
 ```
+
+The sweep generates the results CSV, summary, and heatmap in
+`parameter-sweep/results/`. To regenerate only the heatmap from an existing CSV,
+you can still run `python parameter-sweep/plot_sma_sweep_heatmap.py`.
+
+The sweep defaults match the backtest: start date 2010-02-11, latest available
+local data as the end date, $100,000 initial capital, and $10,000 annual
+contributions. Set `--continuous-investment-amount 0` to disable contributions.
+Override the date range with `--start` and `--end`. Candidates are ranked by
+annualized return; total and annualized return use initial capital plus
+contributions as the invested-capital basis.
 
 The sweep ranks candidates over one historical period, so its top pair may be
 overfit to that period.
