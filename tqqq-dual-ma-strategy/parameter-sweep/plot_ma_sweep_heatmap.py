@@ -13,40 +13,52 @@ OUTPUT_PNG = RESULTS_DIR / "ma_parameter_sweep_heatmaps.png"
 
 
 def _to_matrix(df: pd.DataFrame, metric: str) -> tuple[np.ndarray, list[int], list[int]]:
-    shorts = sorted(df["short_ma"].astype(int).unique().tolist())
-    longs = sorted(df["long_ma"].astype(int).unique().tolist())
+    short_ma_values = sorted(df["short_ma"].astype(int).unique().tolist())
+    long_ma_values = sorted(df["long_ma"].astype(int).unique().tolist())
 
-    matrix = np.full((len(shorts), len(longs)), np.nan, dtype=float)
-    short_to_idx = {value: idx for idx, value in enumerate(shorts)}
-    long_to_idx = {value: idx for idx, value in enumerate(longs)}
+    matrix = np.full((len(short_ma_values), len(long_ma_values)), np.nan, dtype=float)
+    short_ma_indices = {value: index for index, value in enumerate(short_ma_values)}
+    long_ma_indices = {value: index for index, value in enumerate(long_ma_values)}
 
     for _, row in df.iterrows():
-        s = int(row["short_ma"])
-        l = int(row["long_ma"])
-        matrix[short_to_idx[s], long_to_idx[l]] = float(row[metric])
+        short_ma = int(row["short_ma"])
+        long_ma = int(row["long_ma"])
+        matrix[short_ma_indices[short_ma], long_ma_indices[long_ma]] = float(row[metric])
 
-    return matrix, shorts, longs
+    return matrix, short_ma_values, long_ma_values
 
 
-def _plot_heatmap(ax: plt.Axes, matrix: np.ndarray, shorts: list[int], longs: list[int], metric: str) -> None:
-    im = ax.imshow(matrix, aspect="auto", origin="lower", interpolation="nearest", cmap="viridis")
+def _plot_heatmap(
+    ax: plt.Axes,
+    matrix: np.ndarray,
+    short_ma_values: list[int],
+    long_ma_values: list[int],
+    metric: str,
+) -> None:
+    image = ax.imshow(
+        matrix,
+        aspect="auto",
+        origin="lower",
+        interpolation="nearest",
+        cmap="viridis",
+    )
 
     ax.set_title(metric.replace("_", " ").title())
     ax.set_xlabel("Long MA period")
     ax.set_ylabel("Short MA period")
 
-    ax.set_xticks(np.arange(len(longs)))
-    ax.set_xticklabels(longs, rotation=90, fontsize=8)
-    ax.set_yticks(np.arange(len(shorts)))
-    ax.set_yticklabels(shorts, fontsize=8)
+    ax.set_xticks(np.arange(len(long_ma_values)))
+    ax.set_xticklabels(long_ma_values, rotation=90, fontsize=8)
+    ax.set_yticks(np.arange(len(short_ma_values)))
+    ax.set_yticklabels(short_ma_values, fontsize=8)
 
-    cbar = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+    cbar = plt.colorbar(image, ax=ax, fraction=0.046, pad=0.04)
     cbar.ax.set_ylabel(metric, rotation=270, labelpad=12)
 
     if np.isfinite(matrix).any():
-        best_idx = np.nanargmax(matrix)
-        best_row, best_col = np.unravel_index(best_idx, matrix.shape)
-        ax.scatter(best_col, best_row, marker="x", s=100, linewidths=2)
+        best_index = np.nanargmax(matrix)
+        best_row, best_column = np.unravel_index(best_index, matrix.shape)
+        ax.scatter(best_column, best_row, marker="x", s=100, linewidths=2)
 
 
 def generate_heatmaps(
@@ -59,17 +71,24 @@ def generate_heatmaps(
         raise FileNotFoundError(f"Missing input file: {input_csv}")
 
     df = pd.read_csv(input_csv)
-    required = {"short_ma", "long_ma", "sharpe_ratio", "annualized_return", "max_drawdown", "final_value"}
-    missing = required.difference(df.columns)
-    if missing:
-        raise ValueError(f"Input CSV missing columns: {sorted(missing)}")
+    required_columns = {
+        "short_ma",
+        "long_ma",
+        "sharpe_ratio",
+        "annualized_return",
+        "max_drawdown",
+        "final_value",
+    }
+    missing_columns = required_columns.difference(df.columns)
+    if missing_columns:
+        raise ValueError(f"Input CSV missing columns: {sorted(missing_columns)}")
 
-    metrics = ["sharpe_ratio", "annualized_return", "max_drawdown", "final_value"]
+    metrics_to_plot = ["sharpe_ratio", "annualized_return", "max_drawdown", "final_value"]
     fig, axes = plt.subplots(2, 2, figsize=(18, 11), constrained_layout=True)
 
-    for ax, metric in zip(axes.ravel(), metrics):
-        matrix, shorts, longs = _to_matrix(df, metric)
-        _plot_heatmap(ax, matrix, shorts, longs, metric)
+    for axis, metric in zip(axes.ravel(), metrics_to_plot):
+        matrix, short_ma_values, long_ma_values = _to_matrix(df, metric)
+        _plot_heatmap(axis, matrix, short_ma_values, long_ma_values, metric)
 
     fig.suptitle("MA Parameter Sweep Heatmaps", fontsize=16)
     output_png.parent.mkdir(parents=True, exist_ok=True)

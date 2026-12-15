@@ -22,6 +22,7 @@ PERIOD_START = "2010-02-11"
 
 SHORT_MA_VALUES = list(range(20, 151, 10))
 LONG_MA_VALUES = list(range(60, 301, 10))
+MIN_LONG_MA_GAP = 20
 DEFAULT_INITIAL_CAPITAL = 100_000.0
 DEFAULT_CONTINUOUS_INVESTMENT_AMOUNT = 10_000.0
 
@@ -31,7 +32,9 @@ SUMMARY_MD = OUTPUT_DIR / "ma_parameter_sweep_summary.md"
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Run an MA parameter sweep for the TQQQ strategy.")
+    parser = argparse.ArgumentParser(
+        description="Run an MA parameter sweep for the TQQQ strategy.",
+    )
     parser.add_argument("--start", default=PERIOD_START, help="Start date in YYYY-MM-DD format.")
     parser.add_argument(
         "--end",
@@ -61,8 +64,8 @@ def parse_args() -> argparse.Namespace:
     return args
 
 
-def evaluate(
-    data: pd.DataFrame,
+def evaluate_candidate(
+    candidate_data: pd.DataFrame,
     short_ma: int,
     long_ma: int,
     initial_capital: float,
@@ -70,21 +73,25 @@ def evaluate(
 ) -> dict[str, float | int]:
     """Evaluate a single moving-average parameter combination."""
 
-    signal = generate_signals(data, short_window=short_ma, long_window=long_ma)
-    result = run_backtest(
-        signal,
+    signal_data = generate_signals(
+        candidate_data,
+        short_window=short_ma,
+        long_window=long_ma,
+    )
+    backtest_result = run_backtest(
+        signal_data,
         initial_capital=initial_capital,
         deposits=deposits,
     )
-    total_invested = float(result.data["cumulative_invested"].iloc[-1])
+    total_invested = float(backtest_result.data["cumulative_invested"].iloc[-1])
     metrics = calculate_performance_metrics(
-        result.data,
-        initial_capital=result.initial_capital,
+        backtest_result.data,
+        initial_capital=backtest_result.initial_capital,
         total_invested=total_invested,
     )
 
-    position_changes = result.data["position"].astype(int).ne(
-        result.data["position"].astype(int).shift(1).fillna(0)
+    position_changes = backtest_result.data["position"].astype(int).ne(
+        backtest_result.data["position"].astype(int).shift(1).fillna(0)
     ).sum()
 
     return {
@@ -96,52 +103,48 @@ def evaluate(
         "sharpe_ratio": metrics["sharpe_ratio"],
         "position_changes": int(position_changes),
         "total_invested": total_invested,
-        "final_value": float(result.data["portfolio_value"].iloc[-1]),
+        "final_value": float(backtest_result.data["portfolio_value"].iloc[-1]),
     }
 
 
 def main() -> None:
     args = parse_args()
-    period_start = args.start
-    period_end = args.end
-
     # Load the same pre-start history for each pair to warm up both moving averages.
     candidates: list[tuple[int, int]] = []
     for short_ma in SHORT_MA_VALUES:
         for long_ma in LONG_MA_VALUES:
-            if long_ma <= short_ma + 20:
+            if long_ma <= short_ma + MIN_LONG_MA_GAP:
                 continue
             candidates.append((int(short_ma), int(long_ma)))
 
-    # Load data once to generate deposits if needed
-    sample_data = load_qqq_and_tqqq_data(
-        period_start,
-        period_end,
+    reference_data = load_qqq_and_tqqq_data(
+        args.start,
+        args.end,
         short_window=SHORT_MA_VALUES[0],
         long_window=LONG_MA_VALUES[-1],
     )
     deposits = None
     if args.continuous_investment_amount > 0:
         deposits = generate_annual_deposits(
-            sample_data,
+            reference_data,
             deposit_amount=args.continuous_investment_amount,
         )
 
-    records: list[dict[str, float | int]] = []
+    candidate_results: list[dict[str, float | int]] = []
 
     total_candidates = len(candidates)
     next_progress_percentage = 10
-    for completed_candidates, (short_ma, long_ma) in enumerate(candidates, start=1):
+    for completed_count, (short_ma, long_ma) in enumerate(candidates, start=1):
         try:
-            base = load_qqq_and_tqqq_data(
-                period_start,
-                period_end,
+            candidate_data = load_qqq_and_tqqq_data(
+                args.start,
+                args.end,
                 short_window=short_ma,
                 long_window=long_ma,
             )
-            records.append(
-                evaluate(
-                    base,
+            candidate_results.append(
+                evaluate_candidate(
+                    candidate_data,
                     short_ma,
                     long_ma,
                     initial_capital=args.initial_capital,
@@ -151,19 +154,19 @@ def main() -> None:
         except Exception as exc:  # pragma: no cover - diagnostic
             print(f"Combo failed short_ma={short_ma} long_ma={long_ma}: {exc}")
 
-        while completed_candidates * 100 >= next_progress_percentage * total_candidates:
+        while completed_count * 100 >= next_progress_percentage * total_candidates:
             print(
                 f"Progress: {next_progress_percentage}% "
-                f"({completed_candidates}/{total_candidates} combinations)"
+                f"({completed_count}/{total_candidates} combinations)"
             )
             next_progress_percentage += 10
 
-    df = pd.DataFrame(records)
+    results = pd.DataFrame(candidate_results)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    df.to_csv(RESULTS_CSV, index=False)
+    results.to_csv(RESULTS_CSV, index=False)
 
-    ranked_results = df.sort_values("annualized_return", ascending=False, kind="stable")
-    best = ranked_results.iloc[0]
+    ranked_results = results.sort_values("annualized_return", ascending=False, kind="stable")
+    best_candidate = ranked_results.iloc[0]
     annual_contribution = (
         f"${args.continuous_investment_amount:,.2f}"
         if args.continuous_investment_amount > 0
@@ -172,15 +175,15 @@ def main() -> None:
     best_candidate_summary = [
         "| Metric | Value |",
         "|---|---:|",
-        f"| Short MA | {int(best['short_ma'])} |",
-        f"| Long MA | {int(best['long_ma'])} |",
-        f"| Total return | {best['total_return']:,.2%} |",
-        f"| Annualized return | {best['annualized_return']:,.2%} |",
-        f"| Max drawdown | {best['max_drawdown']:,.2%} |",
-        f"| Sharpe ratio | {best['sharpe_ratio']:.2f} |",
-        f"| Position changes | {int(best['position_changes'])} |",
-        f"| Total invested | ${best['total_invested']:,.2f} |",
-        f"| Final value | ${best['final_value']:,.2f} |",
+        f"| Short MA | {int(best_candidate['short_ma'])} |",
+        f"| Long MA | {int(best_candidate['long_ma'])} |",
+        f"| Total return | {best_candidate['total_return']:,.2%} |",
+        f"| Annualized return | {best_candidate['annualized_return']:,.2%} |",
+        f"| Max drawdown | {best_candidate['max_drawdown']:,.2%} |",
+        f"| Sharpe ratio | {best_candidate['sharpe_ratio']:.2f} |",
+        f"| Position changes | {int(best_candidate['position_changes'])} |",
+        f"| Total invested | ${best_candidate['total_invested']:,.2f} |",
+        f"| Final value | ${best_candidate['final_value']:,.2f} |",
     ]
 
     top_candidates = [
@@ -200,7 +203,7 @@ def main() -> None:
     summary = [
         "# MA Parameter Sweep",
         "",
-        f"Period: {sample_data.index.min():%Y-%m-%d} to {sample_data.index.max():%Y-%m-%d}",
+        f"Period: {reference_data.index.min():%Y-%m-%d} to {reference_data.index.max():%Y-%m-%d}",
         f"Initial capital: ${args.initial_capital:,.2f}",
         f"Annual contribution: {annual_contribution}",
         "",
@@ -214,10 +217,19 @@ def main() -> None:
         "",
         "## Notes",
         "",
-        "- Total return and annualized return use total invested capital (initial capital plus contributions) as their basis.",
+        (
+            "- Total return and annualized return use total invested capital "
+            "(initial capital plus contributions) as their basis."
+        ),
         "- Annualized return does not adjust for the timing of contributions.",
-        "- This single-period sweep selects the best-performing MA pair over the entire given range (no train/test split).",
-        "- Use with caution: single-period winners can be prone to overfitting to the chosen window.",
+        (
+            "- This single-period sweep selects the best-performing MA pair over the "
+            "entire given range (no train/test split)."
+        ),
+        (
+            "- Use with caution: single-period winners can be prone to overfitting "
+            "to the chosen window."
+        ),
     ]
 
     SUMMARY_MD.write_text("\n".join(summary) + "\n", encoding="utf-8")
@@ -227,9 +239,9 @@ def main() -> None:
     print(f"Saved summary to: {SUMMARY_MD}")
     print(f"Saved heatmaps to: {heatmap_path}")
     print(
-        f"Best candidate: short MA {int(best['short_ma'])}, "
-        f"long MA {int(best['long_ma'])} "
-        f"(annualized return {best['annualized_return']:.2%})"
+        f"Best candidate: short MA {int(best_candidate['short_ma'])}, "
+        f"long MA {int(best_candidate['long_ma'])} "
+        f"(annualized return {best_candidate['annualized_return']:.2%})"
     )
 
 
