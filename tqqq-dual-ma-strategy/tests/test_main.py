@@ -13,6 +13,9 @@ def test_continuous_investment_amount_defaults_to_10000(monkeypatch: pytest.Monk
     args = parse_args()
 
     assert args.start == "2010-02-11"
+    assert args.short_ma == 80
+    assert args.long_ma == 190
+    assert args.initial_capital == 100_000.0
     assert args.continuous_investment_amount == 10_000.0
 
 

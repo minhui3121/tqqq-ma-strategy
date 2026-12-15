@@ -20,10 +20,10 @@ from src.strategy import generate_signals
 PERIOD_START = "2005-01-01"
 PERIOD_END = "2026-01-01"
 
-SHORT_VALUES = list(range(20, 151, 10))
-LONG_VALUES = list(range(60, 301, 10))
+SHORT_MA_VALUES = list(range(20, 151, 10))
+LONG_MA_VALUES = list(range(60, 301, 10))
 
-OUTPUT_DIR = Path(__file__).resolve().parent
+OUTPUT_DIR = PROJECT_ROOT / "results" / "sma-parameter-sweep"
 RESULTS_CSV = OUTPUT_DIR / "sma_parameter_sweep_results.csv"
 SUMMARY_MD = OUTPUT_DIR / "sma_parameter_sweep_summary.md"
 
@@ -40,9 +40,9 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def evaluate(data: pd.DataFrame, short_window: int, long_window: int, deposits: dict | None = None) -> dict[str, float | int]:
+def evaluate(data: pd.DataFrame, short_ma: int, long_ma: int, deposits: dict | None = None) -> dict[str, float | int]:
     """Evaluate a single SMA parameter combination."""
-    signal = generate_signals(data, short_window=short_window, long_window=long_window)
+    signal = generate_signals(data, short_window=short_ma, long_window=long_ma)
     result = run_backtest(signal, deposits=deposits)
     metrics = calculate_performance_metrics(
         result.data,
@@ -53,8 +53,8 @@ def evaluate(data: pd.DataFrame, short_window: int, long_window: int, deposits: 
     position_changes = result.data["position"].astype(int).ne(result.data["position"].astype(int).shift(1).fillna(0)).sum()
 
     return_dict = {
-        "short": short_window,
-        "long": long_window,
+        "short_ma": short_ma,
+        "long_ma": long_ma,
         "total_return": metrics["total_return"],
         "annualized_return": metrics["annualized_return"],
         "max_drawdown": metrics["max_drawdown"],
@@ -84,18 +84,18 @@ def main() -> None:
     # Download must be performed for each candidate pair so both SMAs are
     # warmed on the same pre-start history that `main.py` uses.
     candidates: list[tuple[int, int]] = []
-    for short_w in SHORT_VALUES:
-        for long_w in LONG_VALUES:
-            if long_w <= short_w + 20:
+    for short_ma in SHORT_MA_VALUES:
+        for long_ma in LONG_MA_VALUES:
+            if long_ma <= short_ma + 20:
                 continue
-            candidates.append((int(short_w), int(long_w)))
+            candidates.append((int(short_ma), int(long_ma)))
 
     # Load data once to generate deposits if needed
     sample_data = download_qqq_and_tqqq_data(
         period_start,
         period_end,
-        short_window=SHORT_VALUES[0],
-        long_window=LONG_VALUES[-1],
+        short_window=SHORT_MA_VALUES[0],
+        long_window=LONG_MA_VALUES[-1],
     )
     deposits = None
     if args.continuous_investment:
@@ -103,27 +103,28 @@ def main() -> None:
 
     records: list[dict[str, float | int]] = []
 
-    for short_w, long_w in candidates:
+    for short_ma, long_ma in candidates:
         try:
-            print(f"Evaluating short_window={short_w}, long_window={long_w}...")
+            print(f"Evaluating short_ma={short_ma}, long_ma={long_ma}...")
             base = download_qqq_and_tqqq_data(
                 period_start,
                 period_end,
-                short_window=short_w,
-                long_window=long_w,
+                short_window=short_ma,
+                long_window=long_ma,
             )
-            records.append(evaluate(base, short_w, long_w, deposits=deposits))
+            records.append(evaluate(base, short_ma, long_ma, deposits=deposits))
         except Exception as exc:  # pragma: no cover - diagnostic
-            print(f"Combo failed short={short_w} long={long_w}: {exc}")
+            print(f"Combo failed short_ma={short_ma} long_ma={long_ma}: {exc}")
 
     df = pd.DataFrame(records)
     df["calmar_proxy"] = df["annualized_return"] / df["max_drawdown"].abs().replace(0, math.nan)
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     df.to_csv(RESULTS_CSV, index=False)
 
     best = df.sort_values(["sharpe_ratio", "annualized_return"], ascending=[False, False]).iloc[0]
 
     summary = [
-        "# SMA Full-Period Sweep",
+        "# SMA Parameter Sweep",
         "",
         f"Period: {period_start} to {period_end}",
         f"Continuous investment mode: {'enabled' if args.continuous_investment else 'disabled'}",

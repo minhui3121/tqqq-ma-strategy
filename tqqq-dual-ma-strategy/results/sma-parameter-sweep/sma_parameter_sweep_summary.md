@@ -1,11 +1,11 @@
-# SMA Full-Period Sweep
+# SMA Parameter Sweep
 
 Period: 2005-01-01 to 2026-01-01
 
 ## Best Candidate (full period)
 
-short                8.000000e+01
-long                 1.900000e+02
+short_ma             8.000000e+01
+long_ma              1.900000e+02
 total_return         2.266729e+02
 annualized_return    4.081836e-01
 max_drawdown        -4.813654e-01
@@ -16,7 +16,7 @@ calmar_proxy         8.479703e-01
 
 ## Top 10 (by Sharpe)
 
- short  long  total_return  annualized_return  max_drawdown  sharpe_ratio  trade_days  final_value  calmar_proxy
+ short_ma  long_ma  total_return  annualized_return  max_drawdown  sharpe_ratio  trade_days  final_value  calmar_proxy
     80   190    226.672916           0.408184     -0.481365      0.993176          59 2.276729e+06      0.847970
     60   190    211.813248           0.402202     -0.481365      0.983356          57 2.128132e+06      0.835545
    100   190    208.023522           0.400614     -0.553139      0.979926          61 2.090235e+06      0.724257

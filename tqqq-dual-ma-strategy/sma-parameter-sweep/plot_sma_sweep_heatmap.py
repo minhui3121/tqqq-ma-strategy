@@ -7,21 +7,23 @@ import numpy as np
 import pandas as pd
 
 
-INPUT_CSV = Path(__file__).resolve().parent / "sma_parameter_sweep_results.csv"
-OUTPUT_PNG = Path(__file__).resolve().parent / "sma_parameter_sweep_heatmaps.png"
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+RESULTS_DIR = PROJECT_ROOT / "results" / "sma-parameter-sweep"
+INPUT_CSV = RESULTS_DIR / "sma_parameter_sweep_results.csv"
+OUTPUT_PNG = RESULTS_DIR / "sma_parameter_sweep_heatmaps.png"
 
 
 def _to_matrix(df: pd.DataFrame, metric: str) -> tuple[np.ndarray, list[int], list[int]]:
-    shorts = sorted(df["short"].astype(int).unique().tolist())
-    longs = sorted(df["long"].astype(int).unique().tolist())
+    shorts = sorted(df["short_ma"].astype(int).unique().tolist())
+    longs = sorted(df["long_ma"].astype(int).unique().tolist())
 
     matrix = np.full((len(shorts), len(longs)), np.nan, dtype=float)
     short_to_idx = {value: idx for idx, value in enumerate(shorts)}
     long_to_idx = {value: idx for idx, value in enumerate(longs)}
 
     for _, row in df.iterrows():
-        s = int(row["short"])
-        l = int(row["long"])
+        s = int(row["short_ma"])
+        l = int(row["long_ma"])
         matrix[short_to_idx[s], long_to_idx[l]] = float(row[metric])
 
     return matrix, shorts, longs
@@ -31,8 +33,8 @@ def _plot_heatmap(ax: plt.Axes, matrix: np.ndarray, shorts: list[int], longs: li
     im = ax.imshow(matrix, aspect="auto", origin="lower", interpolation="nearest", cmap="viridis")
 
     ax.set_title(metric.replace("_", " ").title())
-    ax.set_xlabel("Long Window")
-    ax.set_ylabel("Short Window")
+    ax.set_xlabel("Long SMA period")
+    ax.set_ylabel("Short SMA period")
 
     ax.set_xticks(np.arange(len(longs)))
     ax.set_xticklabels(longs, rotation=90, fontsize=8)
@@ -53,7 +55,7 @@ def main() -> None:
         raise FileNotFoundError(f"Missing input file: {INPUT_CSV}")
 
     df = pd.read_csv(INPUT_CSV)
-    required = {"short", "long", "sharpe_ratio", "annualized_return", "max_drawdown", "final_value"}
+    required = {"short_ma", "long_ma", "sharpe_ratio", "annualized_return", "max_drawdown", "final_value"}
     missing = required.difference(df.columns)
     if missing:
         raise ValueError(f"Input CSV missing columns: {sorted(missing)}")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 
@@ -22,18 +23,21 @@ from src.metrics import (
 from src.strategy import generate_signals
 
 
+BACKTEST_OUTPUT_DIR = Path(__file__).resolve().parent / "results" / "backtest"
+
+
 def parse_args() -> argparse.Namespace:
     """Parse command-line arguments."""
 
     parser = argparse.ArgumentParser(description="Backtest a TQQQ SMA strategy.")
     parser.add_argument("--start", default="2010-02-11", help="Start date in YYYY-MM-DD format.")
     parser.add_argument("--end", default=None, help="End date in YYYY-MM-DD format.")
-    parser.add_argument("--short-window", type=int, default=80, help="Short SMA window.")
-    parser.add_argument("--long-window", type=int, default=190, help="Long SMA window.")
+    parser.add_argument("--short-ma", type=int, default=80, help="Short moving-average period.")
+    parser.add_argument("--long-ma", type=int, default=190, help="Long moving-average period.")
     parser.add_argument(
         "--initial-capital",
         type=float,
-        default=10_000.0,
+        default=100_000.0,
         help="Starting portfolio value.",
     )
     parser.add_argument(
@@ -48,14 +52,20 @@ def parse_args() -> argparse.Namespace:
     return args
 
 
-def plot_results(backtest_data, price_column: str = "QQQ_Close") -> None:
+def plot_results(
+    backtest_data,
+    short_ma: int,
+    long_ma: int,
+    output_file: Path,
+    price_column: str = "QQQ_Close",
+) -> None:
     """Plot QQQ price/SMA overlays and the TQQQ portfolio value series."""
 
     fig, axes = plt.subplots(2, 1, figsize=(14, 10), sharex=True)
 
     axes[0].plot(backtest_data.index, backtest_data[price_column], label="QQQ Close", linewidth=1.4)
-    axes[0].plot(backtest_data.index, backtest_data["sma80"], label="QQQ SMA 80", linewidth=1.2)
-    axes[0].plot(backtest_data.index, backtest_data["sma190"], label="QQQ SMA 190", linewidth=1.2)
+    axes[0].plot(backtest_data.index, backtest_data["sma80"], label=f"QQQ SMA {short_ma}", linewidth=1.2)
+    axes[0].plot(backtest_data.index, backtest_data["sma190"], label=f"QQQ SMA {long_ma}", linewidth=1.2)
     axes[0].set_title("QQQ Price with Moving Averages (Signal Generation)")
     axes[0].set_ylabel("QQQ Price")
     axes[0].legend()
@@ -69,7 +79,6 @@ def plot_results(backtest_data, price_column: str = "QQQ_Close") -> None:
     axes[1].grid(True, alpha=0.3)
 
     plt.tight_layout()
-    output_file = "backtest_results.png"
     plt.savefig(output_file, dpi=100, bbox_inches="tight")
     print(f"Plot saved to {output_file}")
     plt.close(fig)
@@ -82,8 +91,8 @@ def run_pipeline(args: argparse.Namespace) -> None:
     merged_data = download_qqq_and_tqqq_data(
         start_date=args.start,
         end_date=args.end or None,
-        short_window=args.short_window,
-        long_window=args.long_window,
+        short_window=args.short_ma,
+        long_window=args.long_ma,
     )
     
     deposits = None
@@ -100,8 +109,8 @@ def run_pipeline(args: argparse.Namespace) -> None:
     
     signal_data = generate_signals(
         merged_data,
-        short_window=args.short_window,
-        long_window=args.long_window,
+        short_window=args.short_ma,
+        long_window=args.long_ma,
     )
     backtest_result = run_backtest(
         signal_data,
@@ -163,25 +172,38 @@ def run_pipeline(args: argparse.Namespace) -> None:
     print()
     print("="*70 + "\n")
 
-    plot_results(backtest_result.data)
+    BACKTEST_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    plot_results(
+        backtest_result.data,
+        short_ma=args.short_ma,
+        long_ma=args.long_ma,
+        output_file=BACKTEST_OUTPUT_DIR / "backtest_results.png",
+    )
 
     print("\nEXPORTING DETAILED RESULTS")
     print("="*70)
-    export_trades_to_csv(trades, args.initial_capital, output_file="trades.csv")
+    export_trades_to_csv(
+        trades,
+        args.initial_capital,
+        output_file=str(BACKTEST_OUTPUT_DIR / "trades.csv"),
+    )
     export_daily_portfolio_to_csv(
         backtest_result.data,
         args.initial_capital,
-        output_file="portfolio_daily.csv",
+        output_file=str(BACKTEST_OUTPUT_DIR / "portfolio_daily.csv"),
         total_invested=backtest_result.data["cumulative_invested"].iloc[-1] if continuous_investment else None,
     )
-    export_signals_to_csv(backtest_result.data, output_file="signals.csv")
+    export_signals_to_csv(
+        backtest_result.data,
+        output_file=str(BACKTEST_OUTPUT_DIR / "signals.csv"),
+    )
     export_backtest_summary(
         metrics,
         trades,
         args.initial_capital,
         args.start,
         args.end or "today",
-        output_file="backtest_summary.txt",
+        output_file=str(BACKTEST_OUTPUT_DIR / "backtest_summary.txt"),
     )
     print("="*70 + "\n")
 

@@ -47,8 +47,11 @@ This avoids look-ahead bias from same-day close-based signals and same-day execu
 Run commands from the `tqqq-dual-ma-strategy/` directory:
 
 ```bash
-python main.py --start 2010-02-11 --end 2026-01-01 --short-window 80 --long-window 190
+python main.py --end 2026-01-01 --short-ma 80 --long-ma 190
 ```
+
+The default start date is 2010-02-11 (inclusive), and the default initial
+capital is $100,000.
 
 By default, the backtest adds $10,000 on the first trading day of each year
 after the backtest's first year. Change the annual contribution with
@@ -59,25 +62,28 @@ python main.py --continuous-investment-amount 5000
 python main.py --continuous-investment-amount 0
 ```
 
-Historical synthetic mode:
+## Project layout
 
-No longer needed: the repo ships with pre-synthesized TQQQ data, so the strategy runs without a synthetic runtime flag.
+- `src/`: strategy, data loading, backtesting, and metrics
+- `data/`: local historical price data
+- `tests/`: automated tests
+- `sma-parameter-sweep/`: tools for comparing short/long SMA periods
+- `results/backtest/`: generated trade, signal, portfolio, summary, and chart files
+- `results/sma-parameter-sweep/`: sweep results, summary, and heatmap
+- `main.py`: backtest command-line entry point
 
-## Output files
+## Compare SMA periods
 
-- `trades.csv`: executed trades (entry/exit dates, execution prices, returns)
-- `portfolio_daily.csv`: daily portfolio state (QQQ close, TQQQ open/close, SMA values, position, PnL fields)
-- `signals.csv`: daily signal states and target position
-- `backtest_summary.txt`: text summary of key performance metrics
-- `backtest_results.png`: chart output
+The parameter sweep compares short/long SMA periods and saves its report and
+heatmap under `results/sma-parameter-sweep/`:
 
-## Structure
+```bash
+python sma-parameter-sweep/sma_parameter_sweep.py
+python sma-parameter-sweep/plot_sma_sweep_heatmap.py
+```
 
-- `src/` implementation modules
-- `main.py` pipeline entry point
-- `tests/` tests
-- `notebooks/` experiments
-- `data/` raw historical data (optional)
+The sweep ranks candidates over one historical period, so its top pair may be
+overfit to that period.
 
 ## GitHub Actions email automation
 

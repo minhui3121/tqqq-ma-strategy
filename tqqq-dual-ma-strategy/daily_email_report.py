@@ -37,8 +37,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--smtp-user", default=os.getenv("SMTP_USER"), help="SMTP username/login.")
     parser.add_argument("--smtp-password", default=os.getenv("SMTP_PASSWORD"), help="SMTP password/app password.")
     parser.add_argument("--smtp-password-file", default=None, help="Path to a file containing SMTP password.")
-    parser.add_argument("--short-window", type=int, default=80, help="Short SMA window.")
-    parser.add_argument("--long-window", type=int, default=190, help="Long SMA window.")
+    parser.add_argument("--short-ma", type=int, default=80, help="Short moving-average period.")
+    parser.add_argument("--long-ma", type=int, default=190, help="Long moving-average period.")
     parser.add_argument("--lookback-days", type=int, default=500, help="Calendar days of history to fetch.")
     parser.add_argument("--dry-run", action="store_true", help="Print email content without sending.")
     return parser.parse_args()
@@ -127,8 +127,8 @@ def build_report(args: argparse.Namespace) -> tuple[str, str, str]:
     merged = merged.dropna(subset=["QQQ_Close", "TQQQ_Open", "TQQQ_Close"])
     signals = generate_signals(
         merged,
-        short_window=args.short_window,
-        long_window=args.long_window,
+        short_window=args.short_ma,
+        long_window=args.long_ma,
     )
 
     if signals.empty:
@@ -159,10 +159,10 @@ def build_report(args: argparse.Namespace) -> tuple[str, str, str]:
         f"Signal Date: {signal_date}\n\n"
         f"Signal Asset (QQQ):\n"
         f"- QQQ Close: {qqq_close:.2f}\n"
-        f"- SMA80: {sma80:.2f}\n"
-        f"- SMA190: {sma190:.2f}\n"
-        f"- Distance to SMA80: {dist_80:+.2f}%\n"
-        f"- Distance to SMA190: {dist_190:+.2f}%\n\n"
+        f"- SMA{args.short_ma}: {sma80:.2f}\n"
+        f"- SMA{args.long_ma}: {sma190:.2f}\n"
+        f"- Distance to SMA{args.short_ma}: {dist_80:+.2f}%\n"
+        f"- Distance to SMA{args.long_ma}: {dist_190:+.2f}%\n\n"
         f"Positioning:\n"
         f"- Yesterday target: {position_text(yesterday_target)}\n"
         f"- Today target: {position_text(today_target)}\n"
@@ -220,10 +220,10 @@ def build_report(args: argparse.Namespace) -> tuple[str, str, str]:
                                 <div class=\"section-title\">Signal Asset (QQQ)</div>
                                 <table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" class=\"metrics\" style=\"border-collapse:collapse;border:1px solid #d8e0ee;border-radius:8px;overflow:hidden;\">
                                     <tr><td>QQQ Close</td><td>{qqq_close:.2f}</td></tr>
-                                    <tr><td>SMA80</td><td>{sma80:.2f}</td></tr>
-                                    <tr><td>SMA190</td><td>{sma190:.2f}</td></tr>
-                                    <tr><td>Distance to SMA80</td><td>{dist_80:+.2f}%</td></tr>
-                                    <tr><td>Distance to SMA190</td><td>{dist_190:+.2f}%</td></tr>
+                                    <tr><td>SMA{args.short_ma}</td><td>{sma80:.2f}</td></tr>
+                                    <tr><td>SMA{args.long_ma}</td><td>{sma190:.2f}</td></tr>
+                                    <tr><td>Distance to SMA{args.short_ma}</td><td>{dist_80:+.2f}%</td></tr>
+                                    <tr><td>Distance to SMA{args.long_ma}</td><td>{dist_190:+.2f}%</td></tr>
                                 </table>
                             </td>
                         </tr>
