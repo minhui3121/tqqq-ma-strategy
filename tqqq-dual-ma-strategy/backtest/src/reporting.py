@@ -73,15 +73,16 @@ def export_daily_portfolio_to_csv(
     export_rows = []
 
     for row_number, (date, daily_row) in enumerate(backtest_data.iterrows()):
-        if row_number == 0:
-            continue
-
         portfolio_value = daily_row["portfolio_value"]
         rolling_peak = rolling_peaks.iloc[row_number]
         drawdown = portfolio_value / rolling_peak - 1.0 if rolling_peak > 0 else 0.0
 
-        previous_value = portfolio_values.iloc[row_number - 1]
-        daily_return = portfolio_value / previous_value - 1.0 if previous_value > 0 else 0.0
+        daily_return_pct = ""
+        if row_number > 0:
+            previous_value = portfolio_values.iloc[row_number - 1]
+            daily_return = portfolio_value / previous_value - 1.0 if previous_value > 0 else 0.0
+            daily_return_pct = f"{daily_return * 100:.2f}%"
+
         return_basis = (
             total_invested if total_invested is not None and total_invested > 0 else initial_capital
         )
@@ -114,7 +115,7 @@ def export_daily_portfolio_to_csv(
                 "cumulative_invested": round(daily_row.get("cumulative_invested", 0), 2),
                 "portfolio_value": round(portfolio_value, 2),
                 "portfolio_return_pct": f"{(portfolio_value / return_basis - 1) * 100:.2f}%",
-                "daily_return_pct": f"{daily_return * 100:.2f}%",
+                "daily_return_pct": daily_return_pct,
                 "drawdown_pct": f"{drawdown * 100:.2f}%",
                 "trade_executed": int(daily_row.get("trade_executed", 0)),
             }

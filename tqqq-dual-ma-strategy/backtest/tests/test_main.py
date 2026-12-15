@@ -81,3 +81,7 @@ def test_pipeline_prints_actual_period_and_annual_returns(
     summary = (tmp_path / "backtest_summary.txt").read_text(encoding="utf-8")
     assert "PERFORMANCE METRICS" in summary
     assert "ANNUAL PORTFOLIO RETURNS" in summary
+    daily_portfolio = pd.read_csv(tmp_path / "portfolio_daily.csv")
+    assert daily_portfolio["date"].iloc[0] == dates[0].strftime("%Y-%m-%d")
+    assert len(daily_portfolio) == len(data)
+    assert pd.isna(daily_portfolio["daily_return_pct"].iloc[0])
