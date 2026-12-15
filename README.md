@@ -1,6 +1,6 @@
-# TQQQ Strategies
+# QQQ and TQQQ Strategies
 
-This repository contains two TQQQ strategies that use the shared CSV price
+This repository contains QQQ and TQQQ strategies that use the shared CSV price
 history in [`data/`](data/):
 
 - [`tqqq-dual-ma-strategy/`](tqqq-dual-ma-strategy/) — trend-following strategy
@@ -9,3 +9,6 @@ history in [`data/`](data/):
 - [`tqqq-buy-and-hold-strategy/`](tqqq-buy-and-hold-strategy/) — baseline that
   buys TQQQ and stays invested, with optional annual contributions. See its
   [README](tqqq-buy-and-hold-strategy/README.md) for usage.
+- [`qqq-buy-and-hold-strategy/`](qqq-buy-and-hold-strategy/) — unleveraged
+  QQQ buy-and-hold baseline with the same annual contribution options. See its
+  [README](qqq-buy-and-hold-strategy/README.md) for usage.

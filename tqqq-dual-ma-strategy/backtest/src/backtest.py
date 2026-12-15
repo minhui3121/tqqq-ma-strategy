@@ -1,4 +1,4 @@
-"""Backtest engine for the TQQQ moving-average strategy."""
+"""Backtest engine for long-only strategies."""
 
 from __future__ import annotations
 
@@ -33,10 +33,9 @@ def run_backtest(
     position_column: str = "target_position",
     deposits: dict[pd.Timestamp, float] | None = None,
 ) -> BacktestResult:
-    """Simulate a long-only, fully invested backtest on TQQQ prices.
+    """Simulate a long-only backtest using configurable execution and mark prices.
 
-    Signals are generated from QQQ price/SMA data.
-    Signals observed at day N close execute at day N+1 open.
+    Target positions observed at day N close execute at day N+1 open.
     Portfolio valuation uses day N close.
 
     Parameters
