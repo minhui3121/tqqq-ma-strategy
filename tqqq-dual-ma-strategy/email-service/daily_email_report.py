@@ -18,6 +18,7 @@ import sys
 from datetime import datetime, timedelta
 from email.message import EmailMessage
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import yfinance as yf
@@ -155,7 +156,7 @@ def build_report(args: argparse.Namespace) -> tuple[str, str, str]:
     dist_190 = pct_distance(qqq_close, sma190)
 
     signal_date = pd.Timestamp(signals.index[-1]).strftime("%Y-%m-%d")
-    generated_at = datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC")
+    generated_at = datetime.now(ZoneInfo("America/Toronto")).strftime("%Y-%m-%d %H:%M %Z")
 
     action = action_text(today_target, yesterday_target)
 
