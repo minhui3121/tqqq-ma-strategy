@@ -66,8 +66,8 @@ This avoids look-ahead bias from same-day close-based signals and same-day execu
 - TQQQ `Open` is used only for next-day execution fills.
 - The loader reads additional local QQQ history to warm up SMA windows.
 - The current local QQQ history begins on 1999-03-10; despite the synthetic TQQQ backfill starting earlier, signals and trades require dates present in both datasets.
-- The backtest and parameter sweep use the shared `data/` CSV files. The email service fetches recent QQQ/TQQQ prices from Yahoo Finance.
-- The loader uses `data/qqq_data.csv` for QQQ and `data/tqqq_backfilled_10.0%.csv` for TQQQ. Other TQQQ backfill variants are not selected.
+- The backtest and parameter sweep use the repository-level `../data/` CSV files, shared with the buy-and-hold baseline. The email service fetches recent QQQ/TQQQ prices from Yahoo Finance.
+- The loader uses `../data/qqq_data.csv` for QQQ and `../data/tqqq_backfilled_10.0%.csv` for TQQQ. Other TQQQ backfill variants are not selected.
 - Backtest and sweep data loading is local-only; a missing CSV raises an error.
 - The bundled QQQ data ends on 2025-12-30. Email reports use current data from Yahoo Finance.
 
