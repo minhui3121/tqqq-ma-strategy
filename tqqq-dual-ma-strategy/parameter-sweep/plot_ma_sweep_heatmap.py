@@ -8,8 +8,8 @@ import pandas as pd
 
 
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
-INPUT_CSV = RESULTS_DIR / "sma_parameter_sweep_results.csv"
-OUTPUT_PNG = RESULTS_DIR / "sma_parameter_sweep_heatmaps.png"
+INPUT_CSV = RESULTS_DIR / "ma_parameter_sweep_results.csv"
+OUTPUT_PNG = RESULTS_DIR / "ma_parameter_sweep_heatmaps.png"
 
 
 def _to_matrix(df: pd.DataFrame, metric: str) -> tuple[np.ndarray, list[int], list[int]]:
@@ -32,8 +32,8 @@ def _plot_heatmap(ax: plt.Axes, matrix: np.ndarray, shorts: list[int], longs: li
     im = ax.imshow(matrix, aspect="auto", origin="lower", interpolation="nearest", cmap="viridis")
 
     ax.set_title(metric.replace("_", " ").title())
-    ax.set_xlabel("Long SMA period")
-    ax.set_ylabel("Short SMA period")
+    ax.set_xlabel("Long MA period")
+    ax.set_ylabel("Short MA period")
 
     ax.set_xticks(np.arange(len(longs)))
     ax.set_xticklabels(longs, rotation=90, fontsize=8)
@@ -71,7 +71,7 @@ def generate_heatmaps(
         matrix, shorts, longs = _to_matrix(df, metric)
         _plot_heatmap(ax, matrix, shorts, longs, metric)
 
-    fig.suptitle("SMA Parameter Sweep Heatmaps", fontsize=16)
+    fig.suptitle("MA Parameter Sweep Heatmaps", fontsize=16)
     output_png.parent.mkdir(parents=True, exist_ok=True)
     try:
         fig.savefig(output_png, dpi=160, bbox_inches="tight")

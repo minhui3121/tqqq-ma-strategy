@@ -76,26 +76,26 @@ python main.py --continuous-investment-amount 0
 ## Project layout
 
 - `backtest/`: backtest runner, shared strategy engine, local data, tests, and backtest results
-- `parameter-sweep/`: SMA comparison scripts and their results
+- `parameter-sweep/`: MA comparison scripts and their results
 - `email-service/`: daily signal email service
 - `requirements.txt`: shared Python dependencies
 - `README.md`: project overview and usage
 
-## Compare SMA periods
+## Compare MA periods
 
-The parameter sweep compares short/long SMA periods and keeps its report and
+The parameter sweep compares short/long MA periods and keeps its report and
 heatmap in `parameter-sweep/results/`:
 
 Run these commands from the project root:
 
 ```bash
-python parameter-sweep/sma_parameter_sweep.py
-python parameter-sweep/sma_parameter_sweep.py --initial-capital 50000 --continuous-investment-amount 0
+python parameter-sweep/ma_parameter_sweep.py
+python parameter-sweep/ma_parameter_sweep.py --initial-capital 50000 --continuous-investment-amount 0
 ```
 
 The sweep generates the results CSV, summary, and heatmap in
 `parameter-sweep/results/`. To regenerate only the heatmap from an existing CSV,
-you can still run `python parameter-sweep/plot_sma_sweep_heatmap.py`.
+you can still run `python parameter-sweep/plot_ma_sweep_heatmap.py`.
 
 The sweep defaults match the backtest: start date 2010-02-11, latest available
 local data as the end date, $100,000 initial capital, and $10,000 annual

@@ -15,7 +15,7 @@ from src.backtest import run_backtest
 from src.data_loader import generate_annual_deposits, load_qqq_and_tqqq_data
 from src.metrics import calculate_performance_metrics
 from src.strategy import generate_signals
-from plot_sma_sweep_heatmap import generate_heatmaps
+from plot_ma_sweep_heatmap import generate_heatmaps
 
 
 PERIOD_START = "2010-02-11"
@@ -26,12 +26,12 @@ DEFAULT_INITIAL_CAPITAL = 100_000.0
 DEFAULT_CONTINUOUS_INVESTMENT_AMOUNT = 10_000.0
 
 OUTPUT_DIR = Path(__file__).resolve().parent / "results"
-RESULTS_CSV = OUTPUT_DIR / "sma_parameter_sweep_results.csv"
-SUMMARY_MD = OUTPUT_DIR / "sma_parameter_sweep_summary.md"
+RESULTS_CSV = OUTPUT_DIR / "ma_parameter_sweep_results.csv"
+SUMMARY_MD = OUTPUT_DIR / "ma_parameter_sweep_summary.md"
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Run an SMA parameter sweep for the TQQQ strategy.")
+    parser = argparse.ArgumentParser(description="Run an MA parameter sweep for the TQQQ strategy.")
     parser.add_argument("--start", default=PERIOD_START, help="Start date in YYYY-MM-DD format.")
     parser.add_argument(
         "--end",
@@ -68,7 +68,7 @@ def evaluate(
     initial_capital: float,
     deposits: dict[pd.Timestamp, float] | None = None,
 ) -> dict[str, float | int]:
-    """Evaluate a single SMA parameter combination."""
+    """Evaluate a single moving-average parameter combination."""
 
     signal = generate_signals(data, short_window=short_ma, long_window=long_ma)
     result = run_backtest(
@@ -105,7 +105,7 @@ def main() -> None:
     period_start = args.start
     period_end = args.end
 
-    # Load the same pre-start history for each pair to warm up both SMAs.
+    # Load the same pre-start history for each pair to warm up both moving averages.
     candidates: list[tuple[int, int]] = []
     for short_ma in SHORT_MA_VALUES:
         for long_ma in LONG_MA_VALUES:
@@ -129,9 +129,10 @@ def main() -> None:
 
     records: list[dict[str, float | int]] = []
 
-    for short_ma, long_ma in candidates:
+    total_candidates = len(candidates)
+    next_progress_percentage = 10
+    for completed_candidates, (short_ma, long_ma) in enumerate(candidates, start=1):
         try:
-            print(f"Evaluating short_ma={short_ma}, long_ma={long_ma}...")
             base = load_qqq_and_tqqq_data(
                 period_start,
                 period_end,
@@ -150,6 +151,13 @@ def main() -> None:
         except Exception as exc:  # pragma: no cover - diagnostic
             print(f"Combo failed short_ma={short_ma} long_ma={long_ma}: {exc}")
 
+        while completed_candidates * 100 >= next_progress_percentage * total_candidates:
+            print(
+                f"Progress: {next_progress_percentage}% "
+                f"({completed_candidates}/{total_candidates} combinations)"
+            )
+            next_progress_percentage += 10
+
     df = pd.DataFrame(records)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     df.to_csv(RESULTS_CSV, index=False)
@@ -161,9 +169,36 @@ def main() -> None:
         if args.continuous_investment_amount > 0
         else "Disabled"
     )
+    best_candidate_summary = [
+        "| Metric | Value |",
+        "|---|---:|",
+        f"| Short MA | {int(best['short_ma'])} |",
+        f"| Long MA | {int(best['long_ma'])} |",
+        f"| Total return | {best['total_return']:,.2%} |",
+        f"| Annualized return | {best['annualized_return']:,.2%} |",
+        f"| Max drawdown | {best['max_drawdown']:,.2%} |",
+        f"| Sharpe ratio | {best['sharpe_ratio']:.2f} |",
+        f"| Position changes | {int(best['position_changes'])} |",
+        f"| Total invested | ${best['total_invested']:,.2f} |",
+        f"| Final value | ${best['final_value']:,.2f} |",
+    ]
+
+    top_candidates = [
+        "| Short MA | Long MA | Total Return | Annualized Return | Max Drawdown | "
+        "Sharpe Ratio | Position Changes | Total Invested | Final Value |",
+        "|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for candidate in ranked_results.head(10).itertuples(index=False):
+        top_candidates.append(
+            f"| {candidate.short_ma:d} | {candidate.long_ma:d} | "
+            f"{candidate.total_return:,.2%} | {candidate.annualized_return:,.2%} | "
+            f"{candidate.max_drawdown:,.2%} | {candidate.sharpe_ratio:.2f} | "
+            f"{candidate.position_changes:d} | ${candidate.total_invested:,.2f} | "
+            f"${candidate.final_value:,.2f} |"
+        )
 
     summary = [
-        "# SMA Parameter Sweep",
+        "# MA Parameter Sweep",
         "",
         f"Period: {sample_data.index.min():%Y-%m-%d} to {sample_data.index.max():%Y-%m-%d}",
         f"Initial capital: ${args.initial_capital:,.2f}",
@@ -171,17 +206,17 @@ def main() -> None:
         "",
         "## Best Candidate (full period)",
         "",
-        best.to_string(),
+        *best_candidate_summary,
         "",
         "## Top 10 (by annualized return)",
         "",
-        ranked_results.head(10).to_string(index=False),
+        *top_candidates,
         "",
         "## Notes",
         "",
         "- Total return and annualized return use total invested capital (initial capital plus contributions) as their basis.",
         "- Annualized return does not adjust for the timing of contributions.",
-        "- This single-period sweep selects the best-performing SMA pair over the entire given range (no train/test split).",
+        "- This single-period sweep selects the best-performing MA pair over the entire given range (no train/test split).",
         "- Use with caution: single-period winners can be prone to overfitting to the chosen window.",
     ]
 
@@ -191,7 +226,11 @@ def main() -> None:
     print(f"Saved results to: {RESULTS_CSV}")
     print(f"Saved summary to: {SUMMARY_MD}")
     print(f"Saved heatmaps to: {heatmap_path}")
-    print("Best candidate:\n", best.to_dict())
+    print(
+        f"Best candidate: short MA {int(best['short_ma'])}, "
+        f"long MA {int(best['long_ma'])} "
+        f"(annualized return {best['annualized_return']:.2%})"
+    )
 
 
 if __name__ == "__main__":
