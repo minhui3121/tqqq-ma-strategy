@@ -47,7 +47,16 @@ This avoids look-ahead bias from same-day close-based signals and same-day execu
 Run commands from the `tqqq-dual-ma-strategy/` directory:
 
 ```bash
-python main.py --start 2005-01-01 --end 2026-01-01 --short-window 80 --long-window 190
+python main.py --start 2010-02-11 --end 2026-01-01 --short-window 80 --long-window 190
+```
+
+By default, the backtest adds $10,000 on the first trading day of each year
+after the backtest's first year. Change the annual contribution with
+`--continuous-investment-amount`, or set it to `0` to disable contributions:
+
+```bash
+python main.py --continuous-investment-amount 5000
+python main.py --continuous-investment-amount 0
 ```
 
 Historical synthetic mode:

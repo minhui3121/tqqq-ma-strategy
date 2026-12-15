@@ -26,7 +26,7 @@ def parse_args() -> argparse.Namespace:
     """Parse command-line arguments."""
 
     parser = argparse.ArgumentParser(description="Backtest a TQQQ SMA strategy.")
-    parser.add_argument("--start", default="2005-01-01", help="Start date in YYYY-MM-DD format.")
+    parser.add_argument("--start", default="2010-02-11", help="Start date in YYYY-MM-DD format.")
     parser.add_argument("--end", default=None, help="End date in YYYY-MM-DD format.")
     parser.add_argument("--short-window", type=int, default=80, help="Short SMA window.")
     parser.add_argument("--long-window", type=int, default=190, help="Long SMA window.")
@@ -37,11 +37,15 @@ def parse_args() -> argparse.Namespace:
         help="Starting portfolio value.",
     )
     parser.add_argument(
-        "--continuous-investment",
-        action="store_true",
-        help="Add $10,000 to portfolio every January 1st during the backtest period.",
+        "--continuous-investment-amount",
+        type=float,
+        default=10_000.0,
+        help="Amount to add every January 1st; set to 0 to disable (default: 10000).",
     )
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.continuous_investment_amount < 0:
+        parser.error("--continuous-investment-amount must be non-negative.")
+    return args
 
 
 def plot_results(backtest_data, price_column: str = "QQQ_Close") -> None:
@@ -83,9 +87,16 @@ def run_pipeline(args: argparse.Namespace) -> None:
     )
     
     deposits = None
-    if args.continuous_investment:
-        deposits = generate_annual_deposits(merged_data, deposit_amount=10_000.0)
-        print(f"Continuous investment mode: Adding $10,000 on {len(deposits)} dates.")
+    continuous_investment = args.continuous_investment_amount > 0
+    if continuous_investment:
+        deposits = generate_annual_deposits(
+            merged_data,
+            deposit_amount=args.continuous_investment_amount,
+        )
+        print(
+            f"Continuous investment mode: Adding "
+            f"${args.continuous_investment_amount:,.2f} on {len(deposits)} dates."
+        )
     
     signal_data = generate_signals(
         merged_data,
@@ -101,7 +112,7 @@ def run_pipeline(args: argparse.Namespace) -> None:
     metrics = calculate_performance_metrics(
         backtest_result.data,
         initial_capital=backtest_result.initial_capital,
-        total_invested=backtest_result.data["cumulative_invested"].iloc[-1] if args.continuous_investment else None,
+        total_invested=backtest_result.data["cumulative_invested"].iloc[-1] if continuous_investment else None,
     )
 
     print("\n" + "="*70)
@@ -161,7 +172,7 @@ def run_pipeline(args: argparse.Namespace) -> None:
         backtest_result.data,
         args.initial_capital,
         output_file="portfolio_daily.csv",
-        total_invested=backtest_result.data["cumulative_invested"].iloc[-1] if args.continuous_investment else None,
+        total_invested=backtest_result.data["cumulative_invested"].iloc[-1] if continuous_investment else None,
     )
     export_signals_to_csv(backtest_result.data, output_file="signals.csv")
     export_backtest_summary(
