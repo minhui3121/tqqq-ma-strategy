@@ -31,10 +31,12 @@ This avoids look-ahead bias from same-day close-based signals and same-day execu
 
 - QQQ and TQQQ both use `Close` prices for signal/marking series.
 - TQQQ `Open` is used only for next-day execution fills.
-- The loader fetches additional QQQ history automatically to warm up SMA windows.
+- The loader reads additional local QQQ history to warm up SMA windows.
 - The current local QQQ history begins on 1999-03-10; despite the synthetic TQQQ backfill starting earlier, signals and trades require dates present in both datasets.
-- The loader uses `data/qqq_data.csv` for QQQ and `data/tqqq_backfilled_10.0%.csv` for TQQQ when those files are present. It also recognizes the older `tqqq_backfilled_10%.csv` filename. Other TQQQ backfill variants are not selected by the default backtest.
-- If a local file is missing, the loader falls back to Yahoo Finance.
+- The backtest and parameter sweep use the shared `data/` CSV files. The email service fetches recent QQQ/TQQQ prices from Yahoo Finance.
+- The loader uses `data/qqq_data.csv` for QQQ and `data/tqqq_backfilled_10.0%.csv` for TQQQ. It also recognizes the older `tqqq_backfilled_10%.csv` filename. Other TQQQ backfill variants are not selected.
+- Backtest and sweep data loading is local-only; a missing CSV raises an error.
+- The bundled QQQ data ends on 2025-12-30. Email reports use current data from Yahoo Finance.
 
 ## Assumptions
 
@@ -44,9 +46,10 @@ This avoids look-ahead bias from same-day close-based signals and same-day execu
 
 ## Run
 
-Run commands from the `tqqq-dual-ma-strategy/` directory:
+Run the backtest from the `backtest/` directory:
 
 ```bash
+cd backtest
 python main.py --end 2026-01-01 --short-ma 80 --long-ma 190
 ```
 
@@ -64,22 +67,22 @@ python main.py --continuous-investment-amount 0
 
 ## Project layout
 
-- `src/`: strategy, data loading, backtesting, and metrics
-- `data/`: local historical price data
-- `tests/`: automated tests
-- `sma-parameter-sweep/`: tools for comparing short/long SMA periods
-- `results/backtest/`: generated trade, signal, portfolio, summary, and chart files
-- `results/sma-parameter-sweep/`: sweep results, summary, and heatmap
-- `main.py`: backtest command-line entry point
+- `backtest/`: backtest runner, shared strategy engine, local data, tests, and backtest results
+- `parameter-sweep/`: SMA comparison scripts and their results
+- `email-service/`: daily signal email service
+- `requirements.txt`: shared Python dependencies
+- `README.md`: project overview and usage
 
 ## Compare SMA periods
 
-The parameter sweep compares short/long SMA periods and saves its report and
-heatmap under `results/sma-parameter-sweep/`:
+The parameter sweep compares short/long SMA periods and keeps its report and
+heatmap in `parameter-sweep/results/`:
+
+Run these commands from the project root:
 
 ```bash
-python sma-parameter-sweep/sma_parameter_sweep.py
-python sma-parameter-sweep/plot_sma_sweep_heatmap.py
+python parameter-sweep/sma_parameter_sweep.py
+python parameter-sweep/plot_sma_sweep_heatmap.py
 ```
 
 The sweep ranks candidates over one historical period, so its top pair may be
@@ -87,7 +90,7 @@ overfit to that period.
 
 ## GitHub Actions email automation
 
-The repository includes a workflow at the repository-root path
+The daily email service is in `email-service/` and is run by
 `.github/workflows/daily-email-report.yml`.
 
 It sends one email at 5:00 PM Montreal time on weekdays and also supports manual runs from the Actions tab.

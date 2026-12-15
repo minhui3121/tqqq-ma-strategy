@@ -1,6 +1,6 @@
 """Send a daily QQQ/TQQQ signal report email.
 
-This script computes the latest strategy state and emails a summary with:
+This script computes the latest strategy state from Yahoo Finance data and emails a summary with:
 - Latest QQQ close, SMA80, SMA190
 - Distance from each SMA
 - Target position signal
@@ -14,11 +14,17 @@ from __future__ import annotations
 import argparse
 import os
 import smtplib
+import sys
 from datetime import datetime, timedelta
 from email.message import EmailMessage
+from pathlib import Path
 
 import pandas as pd
 import yfinance as yf
+
+BACKTEST_DIR = Path(__file__).resolve().parents[1] / "backtest"
+if str(BACKTEST_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKTEST_DIR))
 
 from src.strategy import generate_signals
 
@@ -39,7 +45,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--smtp-password-file", default=None, help="Path to a file containing SMTP password.")
     parser.add_argument("--short-ma", type=int, default=80, help="Short moving-average period.")
     parser.add_argument("--long-ma", type=int, default=190, help="Long moving-average period.")
-    parser.add_argument("--lookback-days", type=int, default=500, help="Calendar days of history to fetch.")
+    parser.add_argument(
+        "--lookback-days",
+        type=int,
+        default=500,
+        help="Calendar days of history to fetch.",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Print email content without sending.")
     return parser.parse_args()
 
@@ -88,11 +99,7 @@ def _flatten_columns(data: pd.DataFrame) -> pd.DataFrame:
 
 
 def download_yahoo_ticker(ticker: str, start_date: str, end_date: str) -> pd.DataFrame:
-    """Download daily ticker data directly from Yahoo Finance.
-
-    The daily email report intentionally bypasses the repo's CSV-backed loader so
-    it always reflects the latest available market data.
-    """
+    """Download daily ticker data directly from Yahoo Finance."""
 
     data = yf.download(
         ticker,

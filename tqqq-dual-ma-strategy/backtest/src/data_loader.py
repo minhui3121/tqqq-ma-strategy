@@ -6,10 +6,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
-import yfinance as yf
 
 
-DATA_DIR = Path("data")
+DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 
 
 def _normalize_and_slice_prices(
@@ -32,16 +31,14 @@ def _normalize_and_slice_prices(
 	return cleaned
 
 
-def download_single_ticker(
+def load_local_ticker_data(
 	ticker: str,
 	start_date: str | datetime,
 	end_date: str | datetime | None,
 	price_column: str = "Close",
 ) -> pd.DataFrame:
-	"""Download daily historical data for a single ticker."""
+	"""Load daily historical data for a ticker from its local CSV."""
 
-	# Prefer local CSVs if available. This keeps downstream scripts offline and
-	# consistent with previously prepared data.
 	if ticker.upper() == "TQQQ":
 		local_paths = (
 			DATA_DIR / "tqqq_backfilled_10.0%.csv",
@@ -51,48 +48,25 @@ def download_single_ticker(
 		local_paths = (DATA_DIR / f"{ticker.lower()}_data.csv",)
 	local_path = next((path for path in local_paths if path.exists()), None)
 
-	if local_path is not None:
-		df = pd.read_csv(local_path)
-		df.columns = [str(column).strip().title() for column in df.columns]
-		if "Date" in df.columns:
-			df["Date"] = pd.to_datetime(df["Date"])
-			df = df.set_index("Date")
+	if local_path is None:
+		expected = ", ".join(str(path) for path in local_paths)
+		raise FileNotFoundError(f"No local CSV found for {ticker}. Expected one of: {expected}")
 
-		if price_column not in df.columns:
-			raise ValueError(f"Missing required columns from {local_path}: {price_column}")
+	data = pd.read_csv(local_path)
+	data.columns = [str(column).strip().title() for column in data.columns]
+	if "Date" in data.columns:
+		data["Date"] = pd.to_datetime(data["Date"])
+		data = data.set_index("Date")
 
-		cleaned = _normalize_and_slice_prices(df, start_date, end_date)
-		cleaned = cleaned.dropna(subset=[price_column])
-		return cleaned
-
-	# Fall back to yfinance if no local CSV found
-	data = yf.download(
-		ticker,
-		start=start_date,
-		end=end_date,
-		interval="1d",
-		auto_adjust=False,
-		progress=False,
-	)
-
-	if data.empty:
-		raise ValueError(f"No data returned from yfinance for {ticker}.")
-
-	if isinstance(data.columns, pd.MultiIndex):
-		data.columns = data.columns.get_level_values(0)
-
-	required_columns = {price_column}
-	missing_columns = required_columns.difference(data.columns)
-	if missing_columns:
-		raise ValueError(f"Missing required columns from {ticker}: {sorted(missing_columns)}")
+	if price_column not in data.columns:
+		raise ValueError(f"Missing required column '{price_column}' from {local_path}.")
 
 	cleaned = _normalize_and_slice_prices(data, start_date, end_date)
 	cleaned = cleaned.dropna(subset=[price_column])
-
 	return cleaned
 
 
-def download_qqq_and_tqqq_data(
+def load_qqq_and_tqqq_data(
 	start_date: str | datetime,
 	end_date: str | datetime | None,
 	short_window: int = 80,
@@ -148,21 +122,20 @@ def download_qqq_and_tqqq_data(
 	extended_start = start_date_dt - timedelta(days=warmup_days)
 
 	# Load TQQQ first to identify the earliest executable trade date.
-	tqqq = download_single_ticker("TQQQ", extended_start, end_date, price_column="Close")
+	tqqq = load_local_ticker_data("TQQQ", extended_start, end_date, price_column="Close")
 	if tqqq.empty:
 		raise ValueError("No TQQQ data available.")
 
 	first_tqqq_date = tqqq.index.min()
 
-	# Download QQQ history and ensure we have enough observations before TQQQ starts
-	# so the long SMA is already valid on day one of executable trading.
-	qqq = download_single_ticker("QQQ", extended_start, end_date, price_column="Close")
+	# Load enough local QQQ history before TQQQ starts to warm up the long SMA.
+	qqq = load_local_ticker_data("QQQ", extended_start, end_date, price_column="Close")
 	qqq_obs_before_tqqq = int((qqq.index < first_tqqq_date).sum())
 	if qqq_obs_before_tqqq < long_window:
 		missing_obs = long_window - qqq_obs_before_tqqq
 		extra_days = int(missing_obs * 2.0) + 30
 		qqq_start = extended_start - timedelta(days=extra_days)
-		qqq = download_single_ticker("QQQ", qqq_start, end_date, price_column="Close")
+		qqq = load_local_ticker_data("QQQ", qqq_start, end_date, price_column="Close")
 
 	# Create DataFrame with full QQQ history
 	data = pd.DataFrame({"QQQ_Close": qqq["Close"]})
@@ -177,7 +150,7 @@ def download_qqq_and_tqqq_data(
 	data["sma80"] = data["QQQ_Close"].rolling(window=short_window, min_periods=short_window).mean()
 	data["sma190"] = data["QQQ_Close"].rolling(window=long_window, min_periods=long_window).mean()
 	
-	# Filter to dates where TQQQ exists (this is where trading can actually happen)
+	# Keep dates where TQQQ execution prices exist.
 	data = data.dropna(subset=["TQQQ_Open", "TQQQ_Close"])
 	data = data.loc[data.index >= start_date_dt]
 	
@@ -197,59 +170,8 @@ def download_qqq_and_tqqq_data(
 	return data
 
 
-def download_tqqq_data(
-	start_date: str | datetime,
-	end_date: str | datetime | None,
-	ticker: str = "TQQQ",
-) -> pd.DataFrame:
-	"""Download daily historical data for TQQQ.
-
-	DEPRECATED: Use download_qqq_and_tqqq_data() instead.
-
-	Parameters
-	----------
-	start_date:
-		First date to include.
-	end_date:
-		Last date to include.
-	ticker:
-		Yahoo Finance ticker symbol. Defaults to TQQQ.
-
-	Returns
-	-------
-	pandas.DataFrame
-		Cleaned daily price data indexed by date with a ``Close`` column.
-	"""
-
-	data = yf.download(
-		ticker,
-		start=start_date,
-		end=end_date,
-		interval="1d",
-		auto_adjust=False,
-		progress=False,
-	)
-
-	if data.empty:
-		raise ValueError("No data returned from yfinance for the requested date range.")
-
-	if isinstance(data.columns, pd.MultiIndex):
-		data.columns = data.columns.get_level_values(0)
-
-	required_columns = {"Close"}
-	missing_columns = required_columns.difference(data.columns)
-	if missing_columns:
-		raise ValueError(f"Missing required columns from downloaded data: {sorted(missing_columns)}")
-
-	cleaned = data.sort_index().copy()
-	cleaned = cleaned.loc[~cleaned.index.duplicated(keep="first")]
-	cleaned = cleaned.dropna(subset=["Close"])
-
-	return cleaned
-
-
 def prepare_price_series(data: pd.DataFrame, price_column: str = "Close") -> pd.DataFrame:
-	"""Validate and clean downloaded data for downstream analysis."""
+	"""Validate and clean a price series for downstream analysis."""
 
 	if price_column not in data.columns:
 		raise ValueError(f"Expected price column '{price_column}' was not found.")

@@ -8,11 +8,12 @@ from pathlib import Path
 import pandas as pd
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
+BACKTEST_DIR = PROJECT_ROOT / "backtest"
+if str(BACKTEST_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKTEST_DIR))
 
 from src.backtest import run_backtest
-from src.data_loader import download_qqq_and_tqqq_data, generate_annual_deposits
+from src.data_loader import generate_annual_deposits, load_qqq_and_tqqq_data
 from src.metrics import calculate_performance_metrics
 from src.strategy import generate_signals
 
@@ -23,7 +24,7 @@ PERIOD_END = "2026-01-01"
 SHORT_MA_VALUES = list(range(20, 151, 10))
 LONG_MA_VALUES = list(range(60, 301, 10))
 
-OUTPUT_DIR = PROJECT_ROOT / "results" / "sma-parameter-sweep"
+OUTPUT_DIR = Path(__file__).resolve().parent / "results"
 RESULTS_CSV = OUTPUT_DIR / "sma_parameter_sweep_results.csv"
 SUMMARY_MD = OUTPUT_DIR / "sma_parameter_sweep_summary.md"
 
@@ -77,12 +78,11 @@ def main() -> None:
     period_start = args.start
     period_end = args.end
 
-    print(f"Downloading data for {period_start} to {period_end}...")
+    print(f"Loading local data for {period_start} to {period_end}...")
     if args.continuous_investment:
         print("Continuous investment mode enabled.")
 
-    # Download must be performed for each candidate pair so both SMAs are
-    # warmed on the same pre-start history that `main.py` uses.
+    # Load the same pre-start history for each pair to warm up both SMAs.
     candidates: list[tuple[int, int]] = []
     for short_ma in SHORT_MA_VALUES:
         for long_ma in LONG_MA_VALUES:
@@ -91,7 +91,7 @@ def main() -> None:
             candidates.append((int(short_ma), int(long_ma)))
 
     # Load data once to generate deposits if needed
-    sample_data = download_qqq_and_tqqq_data(
+    sample_data = load_qqq_and_tqqq_data(
         period_start,
         period_end,
         short_window=SHORT_MA_VALUES[0],
@@ -106,7 +106,7 @@ def main() -> None:
     for short_ma, long_ma in candidates:
         try:
             print(f"Evaluating short_ma={short_ma}, long_ma={long_ma}...")
-            base = download_qqq_and_tqqq_data(
+            base = load_qqq_and_tqqq_data(
                 period_start,
                 period_end,
                 short_window=short_ma,

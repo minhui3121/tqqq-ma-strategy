@@ -8,7 +8,7 @@ import pandas as pd
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-RESULTS_DIR = PROJECT_ROOT / "results" / "sma-parameter-sweep"
+RESULTS_DIR = Path(__file__).resolve().parent / "results"
 INPUT_CSV = RESULTS_DIR / "sma_parameter_sweep_results.csv"
 OUTPUT_PNG = RESULTS_DIR / "sma_parameter_sweep_heatmaps.png"
 

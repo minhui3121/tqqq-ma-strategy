@@ -8,7 +8,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 
 from src.backtest import run_backtest
-from src.data_loader import download_qqq_and_tqqq_data, generate_annual_deposits
+from src.data_loader import generate_annual_deposits, load_qqq_and_tqqq_data
 from src.metrics import (
     calculate_performance_metrics,
     export_backtest_summary,
@@ -23,7 +23,7 @@ from src.metrics import (
 from src.strategy import generate_signals
 
 
-BACKTEST_OUTPUT_DIR = Path(__file__).resolve().parent / "results" / "backtest"
+BACKTEST_OUTPUT_DIR = Path(__file__).resolve().parent / "results"
 
 
 def parse_args() -> argparse.Namespace:
@@ -87,8 +87,8 @@ def plot_results(
 def run_pipeline(args: argparse.Namespace) -> None:
     """Run the full data, strategy, backtest, metrics, and plotting pipeline."""
 
-    print("Downloading QQQ and TQQQ data...")
-    merged_data = download_qqq_and_tqqq_data(
+    print("Loading QQQ and TQQQ data from local CSVs...")
+    merged_data = load_qqq_and_tqqq_data(
         start_date=args.start,
         end_date=args.end or None,
         short_window=args.short_ma,

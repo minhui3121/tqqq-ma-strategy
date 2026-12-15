@@ -33,4 +33,4 @@ jobs:
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
           REPORT_TO: ${{ secrets.REPORT_TO }}
         run: |
-          python daily_email_report.py
+          python email-service/daily_email_report.py
