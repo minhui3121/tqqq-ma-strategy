@@ -180,9 +180,6 @@ def run_pipeline(args: argparse.Namespace) -> None:
         backtest_result.data,
         args.initial_capital,
         output_file=BACKTEST_OUTPUT_DIR / "portfolio_daily.csv",
-        total_invested=(
-            backtest_result.data["cumulative_invested"].iloc[-1] if continuous_investment else None
-        ),
     )
     export_signals_to_csv(
         backtest_result.data,

@@ -64,7 +64,6 @@ def export_daily_portfolio_to_csv(
     backtest_data: pd.DataFrame,
     initial_capital: float,
     output_file: str | Path = "portfolio_daily.csv",
-    total_invested: float | None = None,
 ) -> None:
     """Write the daily portfolio state and returns to CSV."""
 
@@ -83,8 +82,11 @@ def export_daily_portfolio_to_csv(
             daily_return = portfolio_value / previous_value - 1.0 if previous_value > 0 else 0.0
             daily_return_pct = f"{daily_return * 100:.2f}%"
 
+        cumulative_invested = daily_row.get("cumulative_invested", initial_capital)
         return_basis = (
-            total_invested if total_invested is not None and total_invested > 0 else initial_capital
+            float(cumulative_invested)
+            if pd.notna(cumulative_invested) and cumulative_invested > 0
+            else initial_capital
         )
 
         export_rows.append(
