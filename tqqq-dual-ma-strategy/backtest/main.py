@@ -10,15 +10,15 @@ import matplotlib.pyplot as plt
 from src.backtest import run_backtest
 from src.data_loader import generate_annual_deposits, load_qqq_and_tqqq_data
 from src.metrics import (
+    calculate_annual_portfolio_returns,
     calculate_performance_metrics,
     export_backtest_summary,
     export_daily_portfolio_to_csv,
     export_signals_to_csv,
     export_trades_to_csv,
     extract_trades,
+    format_annual_portfolio_returns,
     find_max_drawdown_point,
-    format_metrics,
-    sample_portfolio_evolution,
 )
 from src.strategy import generate_signals
 
@@ -80,14 +80,12 @@ def plot_results(
 
     plt.tight_layout()
     plt.savefig(output_file, dpi=100, bbox_inches="tight")
-    print(f"Plot saved to {output_file}")
     plt.close(fig)
 
 
 def run_pipeline(args: argparse.Namespace) -> None:
     """Run the full data, strategy, backtest, metrics, and plotting pipeline."""
 
-    print("Loading QQQ and TQQQ data from local CSVs...")
     merged_data = load_qqq_and_tqqq_data(
         start_date=args.start,
         end_date=args.end or None,
@@ -102,10 +100,6 @@ def run_pipeline(args: argparse.Namespace) -> None:
             merged_data,
             deposit_amount=args.continuous_investment_amount,
         )
-        print(
-            f"Continuous investment mode: Adding "
-            f"${args.continuous_investment_amount:,.2f} on {len(deposits)} dates."
-        )
     
     signal_data = generate_signals(
         merged_data,
@@ -118,59 +112,39 @@ def run_pipeline(args: argparse.Namespace) -> None:
         deposits=deposits,
     )
 
+    actual_start = backtest_result.data.index[0]
+    actual_end = backtest_result.data.index[-1]
+    total_invested = float(backtest_result.data["cumulative_invested"].iloc[-1])
+    ending_value = float(backtest_result.data["portfolio_value"].iloc[-1])
     metrics = calculate_performance_metrics(
         backtest_result.data,
         initial_capital=backtest_result.initial_capital,
-        total_invested=backtest_result.data["cumulative_invested"].iloc[-1] if continuous_investment else None,
+        total_invested=total_invested,
     )
+    annual_returns = calculate_annual_portfolio_returns(backtest_result.data)
 
-    print("\n" + "="*70)
     print("BACKTEST RESULTS")
-    print("="*70)
-    print(f"Period: {args.start} to {args.end or 'today'}")
+    print(f"Data period: {actual_start:%Y-%m-%d} to {actual_end:%Y-%m-%d}")
     print(f"Initial Capital: ${args.initial_capital:,.2f}")
-    print(f"Final Value: ${backtest_result.data['portfolio_value'].iloc[-1]:,.2f}")
-    print()
-    print("Performance Metrics")
-    print("-" * 70)
-    print(format_metrics(metrics))
-    if "total_invested" in metrics:
-        print(f"Total Invested: ${metrics['total_invested']:,.2f}")
-        print(f"Effective Return: {metrics['effective_return']:.2%}")
-    print()
+    print(f"Total Invested: ${total_invested:,.2f}")
+    print(f"Final Value: ${ending_value:,.2f}")
 
-    trades = extract_trades(backtest_result.data)
-    print(f"Total Trades: {len(trades)}")
-    print("Last 5 Trades:")
-    print("-" * 70)
-    for i, trade in enumerate(trades[-5:], start=1):
-        entry_date = trade["entry_date"].strftime("%Y-%m-%d")
-        exit_date = trade["exit_date"].strftime("%Y-%m-%d")
-        trade_ret = trade["trade_return"]
-        print(
-            f"{i}. Entry: {entry_date} @ ${trade['entry_price']:.2f} | "
-            f"Exit: {exit_date} @ ${trade['exit_price']:.2f} | "
-            f"Return: {trade_ret:+.2%}"
-        )
-    print()
+    print("\nPerformance Metrics")
+    print(f"Total Return: {metrics['total_return']:.2%}")
+    print(f"Annualized Return: {metrics['annualized_return']:.2%}")
+    print(f"Max Drawdown: {metrics['max_drawdown']:.2%}")
+
+    print("\nAnnual Portfolio Returns")
+    print(format_annual_portfolio_returns(annual_returns))
 
     max_dd_date, peak_value, trough_value = find_max_drawdown_point(backtest_result.data)
-    print("Max Drawdown Analysis")
+    max_drawdown = metrics["max_drawdown"]
+    print("\nMax Drawdown")
     print("-" * 70)
     print(f"Date: {max_dd_date.strftime('%Y-%m-%d')}")
     print(f"Peak Value: ${peak_value:,.2f}")
     print(f"Trough Value: ${trough_value:,.2f}")
-    print(f"Drawdown: {(trough_value / peak_value - 1):.2%}")
-    print()
-
-    print("Portfolio Evolution (Sample)")
-    print("-" * 70)
-    evolution = sample_portfolio_evolution(backtest_result.data)
-    for date, row in evolution.iterrows():
-        pct_of_initial = row["portfolio_value"] / args.initial_capital
-        print(f"{date.strftime('%Y-%m-%d')}: ${row['portfolio_value']:>12,.2f} ({pct_of_initial:>7.2%})")
-    print()
-    print("="*70 + "\n")
+    print(f"Drawdown: {max_drawdown:.2%}")
 
     BACKTEST_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     plot_results(
@@ -180,8 +154,7 @@ def run_pipeline(args: argparse.Namespace) -> None:
         output_file=BACKTEST_OUTPUT_DIR / "backtest_results.png",
     )
 
-    print("\nEXPORTING DETAILED RESULTS")
-    print("="*70)
+    trades = extract_trades(backtest_result.data)
     export_trades_to_csv(
         trades,
         args.initial_capital,
@@ -198,14 +171,19 @@ def run_pipeline(args: argparse.Namespace) -> None:
         output_file=str(BACKTEST_OUTPUT_DIR / "signals.csv"),
     )
     export_backtest_summary(
+        annual_returns,
         metrics,
-        trades,
         args.initial_capital,
-        args.start,
-        args.end or "today",
+        total_invested,
+        ending_value,
+        max_drawdown,
+        max_dd_date,
+        peak_value,
+        trough_value,
+        actual_start,
+        actual_end,
         output_file=str(BACKTEST_OUTPUT_DIR / "backtest_summary.txt"),
     )
-    print("="*70 + "\n")
 
 
 def main() -> None:

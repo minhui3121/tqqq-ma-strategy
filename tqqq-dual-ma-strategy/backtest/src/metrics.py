@@ -32,11 +32,19 @@ def calculate_performance_metrics(
 		raise ValueError("Portfolio series is empty.")
 
 	ending_value = float(portfolio.iloc[-1])
-	total_return = ending_value / initial_capital - 1.0
+	if total_invested is None and "cumulative_invested" in backtest_data.columns:
+		invested_series = backtest_data["cumulative_invested"].dropna()
+		if not invested_series.empty:
+			total_invested = float(invested_series.iloc[-1])
+	investment_basis = (
+		float(total_invested)
+		if total_invested is not None and total_invested > 0
+		else initial_capital
+	)
+	total_return = ending_value / investment_basis - 1.0
 
 	periods = max(len(portfolio) - 1, 1)
-	# By default annualize relative to initial capital
-	annualized_return = (ending_value / initial_capital) ** (periods_per_year / periods) - 1.0
+	annualized_return = (ending_value / investment_basis) ** (periods_per_year / periods) - 1.0
 
 	rolling_max = portfolio.cummax()
 	drawdown = portfolio / rolling_max - 1.0
@@ -56,26 +64,56 @@ def calculate_performance_metrics(
 	}
 
 	if total_invested is not None and total_invested > 0:
-		effective_return = ending_value / total_invested - 1.0
-		# When using continuous investment, annualized return should be
-		# based on effective return (ending / total_invested)
-		effective_annualized = (ending_value / total_invested) ** (periods_per_year / periods) - 1.0
 		metrics["total_invested"] = float(total_invested)
-		metrics["effective_return"] = float(effective_return)
-		metrics["annualized_return"] = float(effective_annualized)
+		metrics["effective_return"] = float(total_return)
 
 	return metrics
 
 
-def format_metrics(metrics: dict[str, float]) -> str:
-	"""Format metrics for console output."""
+def calculate_annual_portfolio_returns(
+	backtest_data: pd.DataFrame,
+	portfolio_column: str = "portfolio_value",
+) -> pd.DataFrame:
+	"""Calculate yearly returns from each year's first and last portfolio values."""
 
-	return (
-		f"Total Return: {metrics['total_return']:.2%}\n"
-		f"Annualized Return: {metrics['annualized_return']:.2%}\n"
-		f"Max Drawdown: {metrics['max_drawdown']:.2%}\n"
-		f"Sharpe Ratio: {metrics['sharpe_ratio']:.2f}"
+	if portfolio_column not in backtest_data.columns:
+		raise ValueError(f"Expected portfolio column '{portfolio_column}' was not found.")
+
+	portfolio = backtest_data[portfolio_column].dropna().sort_index()
+	if portfolio.empty:
+		raise ValueError("Portfolio series is empty.")
+
+	annual_returns = []
+	for year, yearly_values in portfolio.groupby(portfolio.index.year):
+		start_value = float(yearly_values.iloc[0])
+		if start_value <= 0:
+			raise ValueError(f"Portfolio value at the start of {year} must be positive.")
+		end_value = float(yearly_values.iloc[-1])
+		annual_returns.append({
+			"year": int(year),
+			"start_date": yearly_values.index[0],
+			"start_value": start_value,
+			"end_date": yearly_values.index[-1],
+			"end_value": end_value,
+			"annual_return": end_value / start_value - 1.0,
+		})
+
+	return pd.DataFrame(annual_returns)
+
+
+def format_annual_portfolio_returns(annual_returns: pd.DataFrame) -> str:
+	"""Format annual portfolio returns in fixed-width columns."""
+
+	header = (
+		f"{'Year':>4} | {'Start Date':^10} | {'Start Value':>16} | "
+		f"{'End Date':^10} | {'End Value':>16} | {'Return':>9}"
 	)
+	rows = [
+		f"{row.year:>4} | {row.start_date:%Y-%m-%d} | ${row.start_value:>15,.2f} | "
+		f"{row.end_date:%Y-%m-%d} | ${row.end_value:>15,.2f} | {row.annual_return:>9.2%}"
+		for row in annual_returns.itertuples(index=False)
+	]
+	return "\n".join([header, *rows])
 
 
 def extract_trades(
@@ -191,7 +229,6 @@ def export_trades_to_csv(
 
 	df = pd.DataFrame(export_data)
 	df.to_csv(output_file, index=False)
-	print(f"Trades exported to {output_file}")
 
 
 def export_daily_portfolio_to_csv(
@@ -240,7 +277,6 @@ def export_daily_portfolio_to_csv(
 
 	df = pd.DataFrame(export_data)
 	df.to_csv(output_file, index=False)
-	print(f"Daily portfolio exported to {output_file}")
 
 
 def export_signals_to_csv(
@@ -264,34 +300,32 @@ def export_signals_to_csv(
 
 	df = pd.DataFrame(export_data)
 	df.to_csv(output_file, index=False)
-	print(f"Signals exported to {output_file}")
 
 
 def export_backtest_summary(
+	annual_returns: pd.DataFrame,
 	metrics: dict[str, float],
-	trades: list[dict],
 	initial_capital: float,
-	start_date: str,
-	end_date: str,
+	total_invested: float,
+	ending_value: float,
+	max_drawdown: float,
+	max_drawdown_date: pd.Timestamp,
+	peak_value: float,
+	trough_value: float,
+	start_date: pd.Timestamp,
+	end_date: pd.Timestamp,
 	output_file: str = "backtest_summary.txt",
 ) -> None:
-	"""Export a human-readable summary to a text file."""
-
-	final_value = initial_capital * (1 + metrics["total_return"])
-	winning_trades = [t for t in trades if t["trade_return"] > 0]
-	losing_trades = [t for t in trades if t["trade_return"] < 0]
-	win_rate = len(winning_trades) / len(trades) * 100 if trades else 0
-
-	avg_win = sum(t["trade_return"] for t in winning_trades) / len(winning_trades) if winning_trades else 0
-	avg_loss = sum(t["trade_return"] for t in losing_trades) / len(losing_trades) if losing_trades else 0
+	"""Export yearly returns and maximum drawdown to a text file."""
 
 	content = f"""
 BACKTEST SUMMARY REPORT
 {'='*70}
 
-Period: {start_date} to {end_date}
+Period: {start_date:%Y-%m-%d} to {end_date:%Y-%m-%d}
 Initial Capital: ${initial_capital:,.2f}
-Final Value: ${final_value:,.2f}
+Total Invested: ${total_invested:,.2f}
+Ending Portfolio Value: ${ending_value:,.2f}
 
 PERFORMANCE METRICS
 {'-'*70}
@@ -300,20 +334,20 @@ Annualized Return: {metrics['annualized_return']:.2%}
 Max Drawdown: {metrics['max_drawdown']:.2%}
 Sharpe Ratio: {metrics['sharpe_ratio']:.2f}
 
-TRADE STATISTICS
+ANNUAL PORTFOLIO RETURNS
 {'-'*70}
-Total Trades: {len(trades)}
-Winning Trades: {len(winning_trades)}
-Losing Trades: {len(losing_trades)}
-Win Rate: {win_rate:.1f}%
-Average Win: {avg_win:.2%}
-Average Loss: {avg_loss:.2%}
-Profit Factor: {abs(sum(t['trade_return'] for t in winning_trades) / sum(t['trade_return'] for t in losing_trades)) if losing_trades and sum(t['trade_return'] for t in losing_trades) != 0 else 0:.2f}
+{format_annual_portfolio_returns(annual_returns)}
+
+MAX DRAWDOWN
+{'-'*70}
+Date: {max_drawdown_date:%Y-%m-%d}
+Peak Value: ${peak_value:,.2f}
+Trough Value: ${trough_value:,.2f}
+Drawdown: {max_drawdown:.2%}
 
 {'='*70}
 """
 
 	with open(output_file, "w") as f:
 		f.write(content)
-	print(f"Summary exported to {output_file}")
 

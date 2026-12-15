@@ -56,6 +56,14 @@ python main.py --end 2026-01-01 --short-ma 80 --long-ma 190
 The default start date is 2010-02-11 (inclusive), and the default initial
 capital is $100,000.
 
+The console shows total return, annualized return, maximum drawdown, and a
+calendar-year return table. Total return compares the ending portfolio value
+with total invested capital (initial capital plus contributions). Annualized
+return uses that same basis, but does not adjust for when contributions were
+made. Each calendar-year return compares the first and last available
+portfolio values in that year, with their dates shown; the first or last year
+may therefore cover only part of the year.
+
 By default, the backtest adds $10,000 on the first trading day of each year
 after the backtest's first year. Change the annual contribution with
 `--continuous-investment-amount`, or set it to `0` to disable contributions:
