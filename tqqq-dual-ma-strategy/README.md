@@ -2,7 +2,40 @@
 
 Python backtesting framework for a leveraged ETF trend-following strategy on TQQQ.
 
-## Strategy rules (current)
+## Strategy intuition
+
+The moving averages are calculated from QQQ, while the strategy takes its
+long-or-cash position in TQQQ. QQQ represents the underlying market trend
+without TQQQ's amplified daily price swings, so it can provide a steadier
+signal for deciding when to hold the leveraged ETF.
+
+The two averages give the strategy separate entry and exit conditions:
+
+- It enters only when QQQ is above both its short- and long-term averages.
+  That is a form of trend confirmation: price is strong relative to both
+  recent and longer-term history.
+- It exits when QQQ falls below the long-term average, treating that as a
+  possible break in the broader trend.
+- If QQQ is below the short average but still at or above the long average,
+  the strategy keeps its previous position. It does not automatically sell
+  just because of a short-term pullback.
+
+This gap between entry and exit conditions creates a degree of hysteresis.
+Compared with switching at one threshold, it can help avoid repeatedly
+entering and exiting around a single moving average, while allowing a
+position to ride through some pullbacks. It does not guarantee fewer trades
+in every market, and moving-average signals can still whipsaw in sideways
+conditions.
+
+The trade-off is that confirmation arrives after a trend has started, and an
+exit below the long average also arrives after prices have weakened. Neither
+condition protects against sudden losses. TQQQ targets three times QQQ's
+**daily** return, so its longer-term return can differ substantially from
+three times QQQ's return because of daily compounding and volatility. The
+strategy is a historical backtest model, not a guarantee of future results
+or investment advice.
+
+## Strategy rules
 
 - Signal asset: QQQ (uses raw `Close` price)
 - Execution asset: TQQQ (uses raw `Open` for fills, raw `Close` for end-of-day marking)
@@ -34,7 +67,7 @@ This avoids look-ahead bias from same-day close-based signals and same-day execu
 - The loader reads additional local QQQ history to warm up SMA windows.
 - The current local QQQ history begins on 1999-03-10; despite the synthetic TQQQ backfill starting earlier, signals and trades require dates present in both datasets.
 - The backtest and parameter sweep use the shared `data/` CSV files. The email service fetches recent QQQ/TQQQ prices from Yahoo Finance.
-- The loader uses `data/qqq_data.csv` for QQQ and `data/tqqq_backfilled_10.0%.csv` for TQQQ. It also recognizes the older `tqqq_backfilled_10%.csv` filename. Other TQQQ backfill variants are not selected.
+- The loader uses `data/qqq_data.csv` for QQQ and `data/tqqq_backfilled_10.0%.csv` for TQQQ. Other TQQQ backfill variants are not selected.
 - Backtest and sweep data loading is local-only; a missing CSV raises an error.
 - The bundled QQQ data ends on 2025-12-30. Email reports use current data from Yahoo Finance.
 
